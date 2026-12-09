@@ -1,0 +1,1046 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Sebastian Orrego (Sebappz)
+
+import 'package:flutter/material.dart';
+import 'package:get/get.dart';
+
+import 'app_theme.dart';
+import 'bindings.dart';
+import 'companion_controller.dart';
+import 'device_stats_service.dart';
+import 'game_widgets.dart';
+import 'links.dart';
+import 'models.dart';
+import 'translations.dart';
+
+/// The screen that lives on the second display while you play.
+/// All the logic is in [CompanionController].
+class CompanionView extends GetView<CompanionController> {
+  const CompanionView({super.key, this.inApp = false});
+
+  /// Shown inside the setup app (on the main screen) rather than on its own
+  /// display: adds an app bar with a back button.
+  final bool inApp;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: inApp ? AppBar(title: Text('view_here_title'.tr)) : null,
+      body: SafeArea(
+        top: !inApp,
+        child: Column(
+          children: [
+            Expanded(child: _buildMain(context)),
+            Obx(() {
+              final stats = controller.stats.value;
+              return stats == null ? const SizedBox.shrink() : _StatusBar(stats: stats);
+            }),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMain(BuildContext context) {
+    return Stack(
+      children: [
+        Positioned.fill(child: Obx(() => _buildBody(context))),
+        // Always Positioned, so an empty banner doesn't change the Stack's size.
+        Obx(() {
+          final banner = controller.banner.value;
+          return Positioned(
+            left: 8,
+            right: 8,
+            top: 8,
+            child: banner == null
+                ? const SizedBox.shrink()
+                // Tap to dismiss: it covers the top of the screen for a few seconds.
+                : GestureDetector(
+                    onTap: controller.dismissBanner,
+                    // Keyed so a second unlock replays the entrance.
+                    child: _UnlockBanner(key: ValueKey(banner.id), achievement: banner),
+                  ),
+          );
+        }),
+      ],
+    );
+  }
+
+  Widget _buildBody(BuildContext context) {
+    final c = controller;
+    if (!c.loaded.value) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    final settings = c.settings.value;
+    final demo = c.demo.value;
+    if (!settings.hasCredentials && !demo) {
+      return _Message(
+        icon: Icons.key,
+        title: 'not_set_up_title'.tr,
+        text: 'not_set_up_text'.trParams({'app': kAppName}),
+        action: _tryDemo(),
+      );
+    }
+
+    final page = demo ? CompanionPage.current : c.page.value;
+    return Column(
+      children: [
+        // "My games" needs an account; the demo stays on its sample game.
+        if (!demo)
+          _PageTabs(
+            page: page,
+            playing: c.playingNow,
+            onNow: c.showCurrent,
+            onLibrary: c.openLibrary,
+          ),
+        Expanded(
+          child: switch (page) {
+            CompanionPage.current => _buildCurrent(context),
+            CompanionPage.library => _buildLibrary(context),
+            CompanionPage.libraryGame => _buildBrowsed(context),
+          },
+        ),
+      ],
+    );
+  }
+
+  Widget _tryDemo() => OutlinedButton.icon(
+    onPressed: controller.startDemo,
+    icon: const Icon(Icons.play_arrow),
+    label: Text('demo_try'.tr),
+  );
+
+  /// The game being played right now (or the demo).
+  Widget _buildCurrent(BuildContext context) {
+    final c = controller;
+    final demo = c.demo.value;
+    final game = c.game.value;
+    final error = c.error.value;
+    if (game == null) {
+      if (error != null) {
+        return _Message(
+          icon: Icons.cloud_off,
+          title: 'load_failed'.tr,
+          text: error.text,
+          action: _tryDemo(),
+        );
+      }
+      return _Message(
+        icon: Icons.sports_esports,
+        title: 'no_game_title'.tr,
+        text: 'no_game_text'.tr,
+        action: _tryDemo(),
+      );
+    }
+
+    return Column(
+      children: [
+        if (demo)
+          Material(
+            color: Theme.of(context).colorScheme.secondaryContainer,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Row(
+                children: [
+                  const Icon(Icons.science_outlined, size: 18),
+                  const SizedBox(width: 8),
+                  Expanded(child: Text('demo_label'.tr)),
+                  TextButton(onPressed: c.stopDemo, child: Text('demo_exit'.tr)),
+                ],
+              ),
+            ),
+          ),
+        Expanded(
+          child: _GameAchievements(
+            game: game,
+            // Stale Rich Presence would describe a session that is over.
+            richPresence: c.playingNow ? c.presence.value?.richPresence ?? '' : '',
+            error: demo ? null : error,
+            activity: c.playingNow
+                ? const _Activity.live()
+                : _Activity.lastSeen(c.presence.value?.lastSeen),
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// "My games": everything the user has played, most recent first.
+  Widget _buildLibrary(BuildContext context) {
+    final c = controller;
+    final games = c.recentGames.toList();
+    final loading = c.libraryLoading.value;
+    final error = c.libraryError.value;
+    final hardcore = c.settings.value.hardcore;
+
+    if (games.isEmpty) {
+      if (loading) return const Center(child: CircularProgressIndicator());
+      if (error != null) {
+        return _Message(
+          icon: Icons.cloud_off,
+          title: 'load_failed'.tr,
+          text: error.text,
+          action: OutlinedButton(onPressed: c.refreshLibrary, child: Text('retry'.tr)),
+        );
+      }
+      return _Message(
+        icon: Icons.videogame_asset_off_outlined,
+        title: 'library_empty_title'.tr,
+        text: 'library_empty_text'.tr,
+      );
+    }
+
+    return RefreshIndicator(
+      onRefresh: c.refreshLibrary,
+      child: ListView.builder(
+        itemCount: games.length,
+        itemBuilder: (context, i) => _RecentGameTile(
+          game: games[i],
+          hardcore: hardcore,
+          isCurrent: games[i].id == c.game.value?.id,
+          onTap: () => c.openGame(games[i].id),
+        ),
+      ),
+    );
+  }
+
+  /// One game picked from "My games".
+  Widget _buildBrowsed(BuildContext context) {
+    final c = controller;
+    final game = c.browsedGame.value;
+    final error = c.browsedError.value;
+    final back = Align(
+      alignment: Alignment.centerLeft,
+      child: TextButton.icon(
+        onPressed: c.backToLibrary,
+        icon: const Icon(Icons.arrow_back, size: 18),
+        label: Text('tab_library'.tr),
+      ),
+    );
+
+    final Widget body;
+    if (game != null) {
+      body = _GameAchievements(game: game, richPresence: '', error: null);
+    } else if (error != null) {
+      body = _Message(icon: Icons.cloud_off, title: 'load_failed'.tr, text: error.text);
+    } else {
+      body = const Center(child: CircularProgressIndicator());
+    }
+    return Column(
+      children: [
+        back,
+        Expanded(child: body),
+      ],
+    );
+  }
+}
+
+/// "Now playing" (or "Last played") / "My games" switch at the top of the companion.
+class _PageTabs extends StatelessWidget {
+  const _PageTabs({
+    required this.page,
+    required this.playing,
+    required this.onNow,
+    required this.onLibrary,
+  });
+
+  final CompanionPage page;
+  final bool playing;
+  final VoidCallback onNow;
+  final VoidCallback onLibrary;
+
+  @override
+  Widget build(BuildContext context) {
+    return GameTabs<bool>(
+      tabs: [
+        GameTab(
+          value: true,
+          label: playing ? 'tab_now'.tr : 'tab_last'.tr,
+          icon: playing ? Icons.sports_esports : Icons.history,
+        ),
+        GameTab(value: false, label: 'tab_library'.tr, icon: Icons.collections_bookmark_outlined),
+      ],
+      selected: page == CompanionPage.current,
+      onSelected: (now) => now ? onNow() : onLibrary(),
+    );
+  }
+}
+
+/// Header, filter and achievement list of one game. Used for the game being
+/// played and for games picked from "My games".
+class _GameAchievements extends GetView<CompanionController> {
+  const _GameAchievements({
+    required this.game,
+    required this.richPresence,
+    required this.error,
+    this.activity,
+  });
+
+  final GameProgress game;
+  final String richPresence;
+  final TrText? error;
+
+  /// Playing now or when last seen. Null for games opened from "My games".
+  final _Activity? activity;
+
+  // Own Obx: the filter and hardcore mode are read here, in a separate build.
+  @override
+  Widget build(BuildContext context) => Obx(() => _build(context));
+
+  Widget _build(BuildContext context) {
+    final c = controller;
+    final hardcore = c.settings.value.hardcore;
+    final filter = c.filter.value;
+    final visible = c.filtered(game);
+    final err = error;
+    final unlocked = game.unlockedCount(hardcore: hardcore);
+    final total = game.achievements.length;
+    final colors = GameColors.of(context);
+
+    return Column(
+      children: [
+        _GameHeader(game: game, richPresence: richPresence, hardcore: hardcore, activity: activity),
+        if (err != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
+            child: Text(
+              err.text,
+              style: TextStyle(color: Theme.of(context).colorScheme.error, fontSize: 12),
+            ),
+          ),
+        if (total > 0)
+          GameTabs<CompanionFilter>(
+            tabs: [
+              GameTab(
+                value: CompanionFilter.locked,
+                label: 'filter_locked'.tr,
+                count: total - unlocked,
+              ),
+              GameTab(
+                value: CompanionFilter.unlocked,
+                label: 'filter_unlocked'.tr,
+                count: unlocked,
+              ),
+              GameTab(value: CompanionFilter.all, label: 'filter_all'.tr, count: total),
+            ],
+            selected: filter,
+            onSelected: c.setFilter,
+          ),
+        Expanded(
+          child: total == 0
+              ? _Message(
+                  icon: Icons.info_outline,
+                  title: 'no_achievements'.tr,
+                  text: 'no_achievements_hint'.tr,
+                )
+              : visible.isEmpty
+              ? _Message(
+                  icon: filter == CompanionFilter.locked ? Icons.emoji_events : Icons.lock_outline,
+                  title: filter == CompanionFilter.locked ? 'all_done'.tr : 'nothing_unlocked'.tr,
+                  text: '',
+                )
+              : ListView.separated(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  itemCount: visible.length,
+                  separatorBuilder: (_, _) =>
+                      Divider(height: 2, indent: 76, color: colors.edge.withValues(alpha: 0.6)),
+                  itemBuilder: (context, i) =>
+                      _AchievementTile(achievement: visible[i], hardcore: hardcore),
+                ),
+        ),
+      ],
+    );
+  }
+}
+
+class _RecentGameTile extends StatelessWidget {
+  const _RecentGameTile({
+    required this.game,
+    required this.hardcore,
+    required this.isCurrent,
+    required this.onTap,
+  });
+
+  final RecentGame game;
+  final bool hardcore;
+  final bool isCurrent;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = GameColors.of(context);
+    final textTheme = Theme.of(context).textTheme;
+    final achieved = game.achieved(hardcore: hardcore);
+    final total = game.numPossible;
+    final mastered = game.isMastered(hardcore: hardcore);
+    final iconUrl = game.iconUrl;
+    final lastPlayed = game.lastPlayed;
+    final date = lastPlayed == null
+        ? null
+        : MaterialLocalizations.of(context).formatShortDate(lastPlayed.toLocal());
+
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+        child: Row(
+          children: [
+            BadgeFrame(
+              earned: mastered,
+              size: 56,
+              child: iconUrl == null
+                  ? Icon(Icons.sports_esports, color: colors.muted)
+                  : Image.network(
+                      iconUrl,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, _, _) => Icon(Icons.sports_esports, color: colors.muted),
+                    ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          game.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+                        ),
+                      ),
+                      if (isCurrent) Icon(Icons.play_circle, size: 18, color: colors.gold),
+                      if (mastered) Icon(Icons.emoji_events, size: 18, color: colors.gold),
+                    ],
+                  ),
+                  Text(
+                    date == null ? game.consoleName : '${game.consoleName}, $date',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: textTheme.bodySmall,
+                  ),
+                  const SizedBox(height: 6),
+                  if (game.hasAchievements)
+                    Row(
+                      children: [
+                        Expanded(
+                          child: SegmentedMeter(value: achieved / total, segments: 16, height: 6),
+                        ),
+                        const SizedBox(width: 10),
+                        Text(
+                          '$achieved/$total',
+                          style: pixelStyle(null, size: 14, color: colors.muted),
+                        ),
+                      ],
+                    )
+                  else
+                    Text('library_no_achievements'.tr, style: textTheme.bodySmall),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Game icon, title, Rich Presence and the big progress meter.
+class _GameHeader extends StatelessWidget {
+  const _GameHeader({
+    required this.game,
+    required this.richPresence,
+    required this.hardcore,
+    this.activity,
+  });
+
+  final GameProgress game;
+  final String richPresence;
+  final _Activity? activity;
+  final bool hardcore;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = GameColors.of(context);
+    final theme = Theme.of(context);
+    final textTheme = theme.textTheme;
+    final unlocked = game.unlockedCount(hardcore: hardcore);
+    final total = game.achievements.length;
+    final points = game.unlockedPoints(hardcore: hardcore);
+    final ratio = total == 0 ? 0.0 : unlocked / total;
+    final iconUrl = game.iconUrl;
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              BadgeFrame(
+                earned: total > 0 && unlocked == total,
+                size: 64,
+                child: iconUrl == null
+                    ? Icon(Icons.sports_esports, color: colors.muted)
+                    : Image.network(
+                        iconUrl,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, _, _) => Icon(Icons.sports_esports, color: colors.muted),
+                      ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      game.title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+                    ),
+                    const SizedBox(height: 2),
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            game.consoleName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: textTheme.bodySmall,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        _ModeTag(hardcore: hardcore),
+                        if (activity?.live ?? false) ...[
+                          const SizedBox(width: 6),
+                          const _LiveTag(),
+                        ],
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          if (richPresence.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            DialogBox(text: richPresence),
+          ],
+          if (activity case final a? when !a.live) ...[
+            const SizedBox(height: 8),
+            _NotPlaying(lastSeen: a.lastSeen),
+          ],
+          const SizedBox(height: 12),
+          // The memorable bit: a big pixel percentage over an XP-style bar.
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Text(
+                '${(ratio * 100).floor()}%',
+                style: pixelStyle(null, size: 34, color: colors.gold),
+              ),
+              const Spacer(),
+              _Stat(value: '$unlocked/$total', icon: Icons.emoji_events_outlined),
+              const SizedBox(width: 14),
+              _Stat(value: '$points/${game.totalPoints}', icon: Icons.toll),
+            ],
+          ),
+          const SizedBox(height: 6),
+          SegmentedMeter(value: ratio, segments: 24, height: 12),
+        ],
+      ),
+    );
+  }
+}
+
+class _Stat extends StatelessWidget {
+  const _Stat({required this.value, required this.icon});
+
+  final String value;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = GameColors.of(context);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 16, color: colors.muted),
+        const SizedBox(width: 4),
+        Text(
+          value,
+          style: pixelStyle(null, size: 17, color: Theme.of(context).colorScheme.onSurface),
+        ),
+      ],
+    );
+  }
+}
+
+/// Softcore / hardcore tag. Hardcore is the ember colour: it's the stakes-on mode.
+class _ModeTag extends StatelessWidget {
+  const _ModeTag({required this.hardcore});
+
+  final bool hardcore;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = GameColors.of(context);
+    final color = hardcore ? colors.ember : colors.muted;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+      decoration: BoxDecoration(
+        border: Border.all(color: color, width: 2),
+        borderRadius: BorderRadius.circular(kRadius),
+      ),
+      child: Text(
+        hardcore ? 'mode_hardcore'.tr : 'mode_softcore'.tr,
+        style: pixelStyle(null, size: 12, color: color),
+      ),
+    );
+  }
+}
+
+class _AchievementTile extends StatelessWidget {
+  const _AchievementTile({required this.achievement, required this.hardcore});
+
+  final Achievement achievement;
+  final bool hardcore;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = GameColors.of(context);
+    final textTheme = Theme.of(context).textTheme;
+    final a = achievement;
+    final unlocked = a.isUnlocked(hardcore: hardcore);
+    final (IconData? typeIcon, Color? typeColor, String? typeLabel) = switch (a.type) {
+      AchievementType.progression => (Icons.flag, colors.muted, 'type_progression'.tr),
+      AchievementType.winCondition => (Icons.emoji_events, colors.gold, 'type_win'.tr),
+      AchievementType.missable => (Icons.warning_amber_rounded, colors.ember, 'type_missable'.tr),
+      AchievementType.normal => (null, null, null),
+    };
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          BadgeFrame(
+            earned: unlocked,
+            size: 52,
+            child: _Badge(
+              url: a.badgeName.isEmpty ? null : (unlocked ? a.badgeUrl : a.lockedBadgeUrl),
+              unlocked: unlocked,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  a.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w600,
+                    color: unlocked ? null : textTheme.titleSmall?.color?.withValues(alpha: 0.85),
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  a.description,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: textTheme.bodySmall,
+                ),
+                if (typeIcon != null) ...[
+                  const SizedBox(height: 4),
+                  Row(
+                    children: [
+                      Icon(typeIcon, size: 14, color: typeColor),
+                      const SizedBox(width: 4),
+                      Text(typeLabel!, style: textTheme.labelSmall?.copyWith(color: typeColor)),
+                    ],
+                  ),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          PointsCoin(points: a.points, earned: unlocked),
+        ],
+      ),
+    );
+  }
+}
+
+/// The one animated moment: the banner drops in when something unlocks.
+class _UnlockBanner extends StatelessWidget {
+  const _UnlockBanner({super.key, required this.achievement});
+
+  final Achievement achievement;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = GameColors.of(context);
+    final textTheme = Theme.of(context).textTheme;
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+
+    final banner = Material(
+      color: colors.bannerBackground,
+      elevation: 8,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(kRadius),
+        side: BorderSide(color: colors.gold, width: 3),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(10),
+        child: Row(
+          children: [
+            BadgeFrame(
+              earned: true,
+              size: 60,
+              child: _Badge(
+                url: achievement.badgeName.isEmpty ? null : achievement.badgeUrl,
+                unlocked: true,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'achievement_unlocked'.tr,
+                    style: pixelStyle(null, size: 20, color: colors.gold),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    achievement.title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+                  ),
+                ],
+              ),
+            ),
+            PointsCoin(points: achievement.points, earned: true),
+          ],
+        ),
+      ),
+    );
+
+    if (reduceMotion) return banner;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: const Duration(milliseconds: 420),
+      curve: Curves.easeOutBack,
+      builder: (context, t, child) => Opacity(
+        opacity: t.clamp(0.0, 1.0),
+        child: Transform.translate(offset: Offset(0, -40 * (1 - t)), child: child),
+      ),
+      child: banner,
+    );
+  }
+}
+
+/// One line at the bottom of the companion: battery, clock, temperatures,
+/// CPU/GPU speed and RAM. Values the device doesn't expose are left out.
+class _StatusBar extends StatelessWidget {
+  const _StatusBar({required this.stats});
+
+  final DeviceStats stats;
+
+  /// CPU temperature from which the value is shown as a warning.
+  static const double hotCpuC = 80;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = GameColors.of(context);
+    final warn = colors.ember;
+    final s = stats;
+    final time = MaterialLocalizations.of(context).formatTimeOfDay(
+      TimeOfDay.now(),
+      alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
+    );
+
+    final battery = s.batteryLevel;
+    final cpuTemp = s.cpuTempC;
+    final cpuFreq = s.cpuFreqMhz;
+    final gpuFreq = s.gpuFreqMhz;
+    final gpuBusy = s.gpuBusy;
+    final ramUsed = s.ramUsedMb;
+    final ramTotal = s.ramTotalMb;
+    final batteryTemp = s.batteryTempC;
+
+    final items = <Widget>[
+      if (battery != null)
+        _StatItem(
+          icon: s.charging
+              ? Icons.battery_charging_full
+              : battery <= 15
+              ? Icons.battery_alert
+              : Icons.battery_full,
+          text: '$battery%',
+          color: !s.charging && battery <= 15 ? warn : null,
+        ),
+      _StatItem(icon: Icons.schedule, text: time),
+      if (cpuTemp != null)
+        _StatItem(
+          icon: Icons.thermostat,
+          label: 'CPU',
+          text: '${cpuTemp.round()}°',
+          color: cpuTemp >= hotCpuC ? warn : null,
+        ),
+      if (cpuFreq != null) _StatItem(icon: Icons.memory, text: _ghz(cpuFreq)),
+      if (gpuFreq != null)
+        _StatItem(
+          icon: Icons.videogame_asset_outlined,
+          label: 'GPU',
+          text: gpuBusy == null ? '$gpuFreq MHz' : '$gpuFreq MHz $gpuBusy%',
+        ),
+      if (ramUsed != null && ramTotal != null)
+        _StatItem(icon: Icons.storage, label: 'RAM', text: '${_gb(ramUsed)}/${_gb(ramTotal)} GB'),
+      if (batteryTemp != null)
+        _StatItem(
+          icon: Icons.device_thermostat,
+          label: 'stats_battery_temp'.tr,
+          text: '${batteryTemp.round()}°',
+        ),
+      if (s.isThrottling)
+        _StatItem(icon: Icons.local_fire_department, text: 'stats_hot'.tr, color: warn),
+    ];
+
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: colors.panel,
+        border: Border(top: BorderSide(color: colors.edge, width: 2)),
+      ),
+      child: SizedBox(
+        width: double.infinity,
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          child: Row(
+            children: [
+              for (final item in items)
+                Padding(padding: const EdgeInsets.only(right: 16), child: item),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// "2.4 GHz" in English, "2,4 GHz" in Spanish.
+  static String _ghz(int mhz) => '${_decimal(mhz / 1000)} GHz';
+
+  static String _gb(int mb) => _decimal(mb / 1024);
+
+  static String _decimal(double v) {
+    final text = v.toStringAsFixed(1);
+    return Get.locale?.languageCode == 'es' ? text.replaceAll('.', ',') : text;
+  }
+}
+
+/// Icon, optional small label, and the value in the pixel face.
+class _StatItem extends StatelessWidget {
+  const _StatItem({required this.icon, required this.text, this.label, this.color});
+
+  final IconData icon;
+  final String text;
+  final String? label;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = GameColors.of(context);
+    final onSurface = Theme.of(context).colorScheme.onSurface;
+    final label = this.label;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 15, color: color ?? colors.muted),
+        const SizedBox(width: 4),
+        if (label != null) ...[
+          Text(
+            label,
+            style: TextStyle(fontFamily: kBodyFont, fontSize: 12, color: color ?? colors.muted),
+          ),
+          const SizedBox(width: 4),
+        ],
+        Text(text, style: pixelStyle(null, size: 15, color: color ?? onSurface)),
+      ],
+    );
+  }
+}
+
+/// Achievement badge from RetroAchievements, or a trophy icon when there is
+/// none (demo data) or it fails to load.
+class _Badge extends StatelessWidget {
+  const _Badge({required this.url, required this.unlocked});
+
+  final String? url;
+  final bool unlocked;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = GameColors.of(context);
+    final fallback = ColoredBox(
+      color: colors.panel,
+      child: Center(
+        child: Icon(
+          unlocked ? Icons.emoji_events : Icons.lock_outline,
+          size: 26,
+          color: unlocked ? colors.gold : colors.muted,
+        ),
+      ),
+    );
+    final u = url;
+    if (u == null) return fallback;
+    return Image.network(u, fit: BoxFit.cover, errorBuilder: (_, _, _) => fallback);
+  }
+}
+
+class _Message extends StatelessWidget {
+  const _Message({required this.icon, required this.title, required this.text, this.action});
+
+  final IconData icon;
+  final String title;
+  final String text;
+  final Widget? action;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = GameColors.of(context);
+    final textTheme = Theme.of(context).textTheme;
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              BadgeFrame(
+                earned: true,
+                size: 64,
+                child: ColoredBox(
+                  color: colors.panel,
+                  child: Icon(icon, size: 32, color: colors.gold),
+                ),
+              ),
+              const SizedBox(height: 14),
+              Text(
+                title,
+                textAlign: TextAlign.center,
+                style: pixelStyle(
+                  textTheme.titleLarge,
+                  size: 22,
+                  color: textTheme.titleLarge?.color,
+                ),
+              ),
+              if (text.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Text(text, textAlign: TextAlign.center, style: textTheme.bodyMedium),
+              ],
+              if (action != null) ...[const SizedBox(height: 18), action!],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The companion as a page of the setup app, for people who want their
+/// achievements on the main screen (or have only one screen). It gets its own
+/// controller, removed when the page closes.
+class CompanionInApp extends StatefulWidget {
+  const CompanionInApp({super.key});
+
+  @override
+  State<CompanionInApp> createState() => _CompanionInAppState();
+}
+
+class _CompanionInAppState extends State<CompanionInApp> {
+  @override
+  void initState() {
+    super.initState();
+    putCompanionController();
+  }
+
+  @override
+  void dispose() {
+    Get.delete<CompanionController>();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => const CompanionView(inApp: true);
+}
+
+/// Whether the current game is being played, or when it was last seen.
+class _Activity {
+  const _Activity.live() : live = true, lastSeen = null;
+  const _Activity.lastSeen(this.lastSeen) : live = false;
+
+  final bool live;
+  final DateTime? lastSeen;
+}
+
+/// "Live" tag next to the game title while the emulator is pinging RA.
+class _LiveTag extends StatelessWidget {
+  const _LiveTag();
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = GameColors.of(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+      decoration: BoxDecoration(color: colors.gold, borderRadius: BorderRadius.circular(kRadius)),
+      child: Text(
+        'live'.tr,
+        style: pixelStyle(null, size: 12, color: Theme.of(context).colorScheme.onPrimary),
+      ),
+    );
+  }
+}
+
+/// Shown under the last game when nothing is running.
+class _NotPlaying extends StatelessWidget {
+  const _NotPlaying({required this.lastSeen});
+
+  final DateTime? lastSeen;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = GameColors.of(context);
+    final seen = lastSeen;
+    final text = seen == null
+        ? 'not_playing'.tr
+        : 'not_playing_since'.trParams({'when': _when(context, seen.toLocal())});
+    return Row(
+      children: [
+        Icon(Icons.pause_circle_outline, size: 16, color: colors.muted),
+        const SizedBox(width: 6),
+        Expanded(child: Text(text, style: Theme.of(context).textTheme.bodySmall)),
+      ],
+    );
+  }
+
+  /// Time only for today, date and time otherwise.
+  static String _when(BuildContext context, DateTime t) {
+    final l = MaterialLocalizations.of(context);
+    final time = l.formatTimeOfDay(
+      TimeOfDay.fromDateTime(t),
+      alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
+    );
+    final now = DateTime.now();
+    final today = t.year == now.year && t.month == now.month && t.day == now.day;
+    return today ? time : '${l.formatShortDate(t)} $time';
+  }
+}

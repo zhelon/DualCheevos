@@ -1,0 +1,211 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Sebastian Orrego (Sebappz)
+
+import 'package:dualcheevos/src/companion_controller.dart';
+import 'package:dualcheevos/src/models.dart';
+import 'package:dualcheevos/src/ra_client.dart';
+import 'package:dualcheevos/src/settings_store.dart';
+import 'package:dualcheevos/src/translations.dart';
+import 'package:flutter/material.dart' show ThemeMode;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:get/get.dart';
+
+import 'fakes/fakes.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  late FakeSettingsStore store;
+  late FakeRaClient client;
+  late FakeAppearanceService appearance;
+  late FakeDeviceStatsService deviceStats;
+
+  setUp(() {
+    store = FakeSettingsStore(const AppSettings(username: 'Player', apiKey: 'key'));
+    client = FakeRaClient();
+    appearance = FakeAppearanceService();
+    deviceStats = FakeDeviceStatsService();
+  });
+
+  tearDown(Get.reset);
+
+  Future<CompanionController> create() async {
+    final c = Get.put(CompanionController(
+      store: store,
+      client: client,
+      appearance: appearance,
+      deviceStats: deviceStats,
+    ));
+    await pumpEventQueue();
+    return c;
+  }
+
+  test('without credentials it loads but never calls the API', () async {
+    store.settings = const AppSettings();
+    final c = await create();
+    expect(c.loaded.value, isTrue);
+    expect(c.settings.value.hasCredentials, isFalse);
+    expect(client.calls, isEmpty);
+    Get.delete<CompanionController>();
+  });
+
+  test('loads presence and the current game', () async {
+    client.presence = const UserPresence(user: 'Player', lastGameId: 1, richPresence: 'World 1-1');
+    client.game = gameWith([achievement(1, unlocked: true), achievement(2)]);
+    final c = await create();
+
+    expect(c.game.value?.id, 1);
+    expect(c.presence.value?.richPresence, 'World 1-1');
+    expect(c.error.value, isNull);
+    expect(c.visibleAchievements.map((a) => a.id), [2]);
+
+    c.setFilter(CompanionFilter.unlocked);
+    expect(c.visibleAchievements.map((a) => a.id), [1]);
+    c.setFilter(CompanionFilter.all);
+    expect(c.visibleAchievements.map((a) => a.id), [1, 2]);
+    Get.delete<CompanionController>();
+  });
+
+  test('shows a banner for a new unlock, not on first load', () async {
+    client.presence = const UserPresence(user: 'Player', lastGameId: 1, richPresence: '');
+    client.game = gameWith([achievement(1), achievement(2)]);
+    final c = await create();
+    expect(c.banner.value, isNull);
+
+    client.game = gameWith([achievement(1), achievement(2, unlocked: true)]);
+    await c.poll();
+    expect(c.banner.value?.id, 2);
+    Get.delete<CompanionController>();
+  });
+
+  test('hardcore mode ignores softcore unlocks', () async {
+    store.settings = store.settings.copyWith(hardcore: true);
+    client.presence = const UserPresence(user: 'Player', lastGameId: 1, richPresence: '');
+    client.game = gameWith([achievement(1)]);
+    final c = await create();
+
+    client.game = gameWith([achievement(1, unlocked: true)]);
+    await c.poll();
+    expect(c.banner.value, isNull);
+
+    client.game = gameWith([achievement(1, unlocked: true, hardcore: true)]);
+    await c.poll();
+    expect(c.banner.value?.id, 1);
+    Get.delete<CompanionController>();
+  });
+
+  test('keeps the last game and shows the error when the API fails', () async {
+    client.presence = const UserPresence(user: 'Player', lastGameId: 1, richPresence: '');
+    client.game = gameWith([achievement(1)]);
+    final c = await create();
+
+    client.failure = const RaApiException('error_rate_limit', statusCode: 429);
+    await c.poll();
+    expect(c.game.value?.id, 1);
+    expect(c.error.value, const TrText('error_rate_limit', {'code': '429'}));
+    Get.delete<CompanionController>();
+  });
+
+  test('clears the game when the credentials change on the other screen', () async {
+    client.presence = const UserPresence(user: 'Player', lastGameId: 1, richPresence: '');
+    client.game = gameWith([achievement(1)]);
+    final c = await create();
+    expect(c.game.value, isNotNull);
+
+    store.settings = const AppSettings(username: 'Other', apiKey: 'key2');
+    client.presence = const UserPresence(user: 'Other', lastGameId: null, richPresence: '');
+    await c.poll();
+    expect(c.game.value, isNull);
+    expect(client.calls.last, 'presence:Other');
+    Get.delete<CompanionController>();
+  });
+
+  test('applies the saved theme and language on start', () async {
+    store.settings = store.settings.copyWith(themeMode: ThemeMode.dark, language: AppLanguage.es);
+    await create();
+    expect(appearance.applied.last.themeMode, ThemeMode.dark);
+    expect(appearance.applied.last.language, AppLanguage.es);
+    Get.delete<CompanionController>();
+  });
+
+  test('picks up theme and language changes from the other screen', () async {
+    final c = await create();
+    final applies = appearance.applied.length;
+
+    await c.checkScreenSettings();
+    expect(appearance.applied.length, applies, reason: 'nothing changed');
+
+    store.settings = store.settings.copyWith(themeMode: ThemeMode.light, language: AppLanguage.en);
+    await c.checkScreenSettings();
+    expect(appearance.applied.length, applies + 1);
+    expect(c.settings.value.themeMode, ThemeMode.light);
+    expect(c.settings.value.language, AppLanguage.en);
+    Get.delete<CompanionController>();
+  });
+
+  test('reads device stats, and stops when the status bar is turned off', () async {
+    final c = await create();
+    expect(c.stats.value?.batteryLevel, 85);
+
+    store.settings = store.settings.copyWith(showDeviceStats: false);
+    await c.checkScreenSettings();
+    expect(c.stats.value, isNull);
+    final reads = deviceStats.reads;
+    await c.readDeviceStats();
+    expect(deviceStats.reads, reads, reason: 'hidden: no reads');
+    Get.delete<CompanionController>();
+  });
+
+  test('My games lists played games and opens one', () async {
+    client.recentGames = [
+      RecentGame.fromJson({'GameID': 7, 'Title': 'Seven', 'NumPossibleAchievements': 2}),
+      RecentGame.fromJson({'GameID': 8, 'Title': 'Eight'}),
+    ];
+    client.gamesById[7] = gameWith([achievement(1, unlocked: true), achievement(2)], id: 7);
+    final c = await create();
+
+    await c.openLibrary();
+    expect(c.page.value, CompanionPage.library);
+    expect(c.recentGames.map((g) => g.id), [7, 8]);
+
+    await c.openGame(7);
+    expect(c.page.value, CompanionPage.libraryGame);
+    expect(c.browsedGame.value?.id, 7);
+    expect(c.filtered(c.browsedGame.value).map((a) => a.id), [2]);
+
+    c.backToLibrary();
+    expect(c.page.value, CompanionPage.library);
+    c.showCurrent();
+    expect(c.page.value, CompanionPage.current);
+    Get.delete<CompanionController>();
+  });
+
+  test('opening the game being played reuses it', () async {
+    client.presence = const UserPresence(user: 'Player', lastGameId: 1, richPresence: '');
+    client.game = gameWith([achievement(1)]);
+    final c = await create();
+    final calls = client.calls.length;
+    await c.openGame(1);
+    expect(c.browsedGame.value?.id, 1);
+    expect(client.calls.length, calls, reason: 'no extra request');
+    Get.delete<CompanionController>();
+  });
+
+  test('My games shows the error when it cannot load', () async {
+    final c = await create();
+    client.failure = const RaApiException('error_network');
+    await c.openLibrary();
+    expect(c.libraryError.value?.key, 'error_network');
+    expect(c.libraryLoading.value, isFalse);
+    Get.delete<CompanionController>();
+  });
+
+  test('onClose stops polling', () async {
+    final c = await create();
+    await Get.delete<CompanionController>();
+    expect(c.isClosed, isTrue);
+    final before = client.calls.length;
+    await c.poll();
+    expect(client.calls.length, before);
+  });
+}

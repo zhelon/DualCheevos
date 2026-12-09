@@ -8,6 +8,9 @@ import android.app.ActivityOptions
 import android.content.Intent
 import android.hardware.display.DisplayManager
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
 import android.view.Display
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -17,7 +20,8 @@ import io.flutter.plugin.common.MethodChannel
  *
  * - `listDisplays` -> list of {id, name, isDefault, width, height}
  * - `currentDisplayId` -> id of the display this activity is on
- * - `launchCompanion` {displayId} -> opens (or moves) the companion on that display
+ * - `launchCompanion` {displayId} -> opens (or moves) the companion on that display and
+ *   returns the display it actually landed on (or null if it didn't start in time)
  * - `closeCompanion` -> finishes the companion, if open
  *
  * Note: on the AYN Thor the TOP screen is the default display (id 0) and the
@@ -26,6 +30,10 @@ import io.flutter.plugin.common.MethodChannel
  */
 object DisplayChannel {
     private const val CHANNEL = "dualcheevos/displays"
+    private const val TAG = "DualCheevos"
+
+    /** How long to wait for the companion to start before reporting where it landed. */
+    private const val LANDED_CHECK_MS = 1500L
 
     fun register(activity: Activity, engine: FlutterEngine) {
         MethodChannel(engine.dartExecutor.binaryMessenger, CHANNEL).setMethodCallHandler { call, result ->
@@ -38,8 +46,17 @@ object DisplayChannel {
                         if (displayId == null) {
                             result.error("bad_args", "displayId is required", null)
                         } else {
+                            val previous = CompanionActivity.current?.get()
                             launchCompanion(activity, displayId)
-                            result.success(null)
+                            // Report where Android really put it: some devices ignore
+                            // setLaunchDisplayId and open it on the current screen.
+                            Handler(Looper.getMainLooper()).postDelayed({
+                                // Ignore the old companion, which may not be destroyed yet.
+                                val companion = CompanionActivity.current?.get()?.takeIf { it !== previous }
+                                val landed = companion?.let { currentDisplayId(it) }
+                                Log.i(TAG, "Companion requested on display $displayId, landed on $landed")
+                                result.success(landed)
+                            }, LANDED_CHECK_MS)
                         }
                     }
                     "closeCompanion" -> {
@@ -85,6 +102,8 @@ object DisplayChannel {
         val intent = Intent(activity, CompanionActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
         val options = ActivityOptions.makeBasic().setLaunchDisplayId(displayId)
+        Log.i(TAG, "Launching companion on display $displayId from display ${currentDisplayId(activity)}; " +
+            "displays: ${listDisplays(activity)}")
         activity.startActivity(intent, options.toBundle())
 
         // Called from the companion itself (moving to another display): close this one.

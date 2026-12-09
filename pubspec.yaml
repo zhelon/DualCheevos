@@ -10,10 +10,12 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
-  material_ui: ^1.1.0
   http: ^1.2.2
   shared_preferences: ^2.3.3
   url_launcher: ^6.3.1
+  get: ^4.7.3
+  flutter_localizations:
+    sdk: flutter
 
 dev_dependencies:
   flutter_test:
@@ -22,3 +24,26 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+
+  # Font licences, shown in the app's licence page (see main.dart).
+  assets:
+    - assets/fonts/OFL-ChakraPetch.txt
+    - assets/fonts/OFL-Jersey10.txt
+
+  # Both fonts are SIL Open Font License 1.1 (licences next to the files).
+  fonts:
+    # Body text: angular, easy to read at small sizes.
+    - family: ChakraPetch
+      fonts:
+        - asset: assets/fonts/ChakraPetch-Regular.ttf
+        - asset: assets/fonts/ChakraPetch-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/ChakraPetch-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/ChakraPetch-Bold.ttf
+          weight: 700
+    # Pixel face for numbers, percentages and section titles only.
+    # Picked for clear digits: 5/S and 8/B stay distinct at small sizes.
+    - family: Jersey10
+      fonts:
+        - asset: assets/fonts/Jersey10.ttf

@@ -1,7 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Sebastian Orrego (Sebappz)
 
+import 'package:flutter/material.dart' show ThemeMode;
 import 'package:shared_preferences/shared_preferences.dart';
+
+/// UI language. [system] follows the device (Spanish if the device is in
+/// Spanish, English otherwise).
+enum AppLanguage { system, en, es }
 
 class AppSettings {
   const AppSettings({
@@ -10,6 +15,9 @@ class AppSettings {
     this.hardcore = false,
     this.pollSeconds = 30,
     this.companionDisplayId,
+    this.themeMode = ThemeMode.system,
+    this.language = AppLanguage.system,
+    this.showDeviceStats = true,
   });
 
   final String username;
@@ -24,6 +32,15 @@ class AppSettings {
   /// Display the user picked for the companion, if any.
   final int? companionDisplayId;
 
+  /// Light, dark or follow the system. Applies to both screens.
+  final ThemeMode themeMode;
+
+  /// Applies to both screens.
+  final AppLanguage language;
+
+  /// Status bar on the companion (battery, temperature, CPU, GPU, RAM, clock).
+  final bool showDeviceStats;
+
   bool get hasCredentials => username.trim().isNotEmpty && apiKey.trim().isNotEmpty;
 
   AppSettings copyWith({
@@ -32,6 +49,9 @@ class AppSettings {
     bool? hardcore,
     int? pollSeconds,
     int? companionDisplayId,
+    ThemeMode? themeMode,
+    AppLanguage? language,
+    bool? showDeviceStats,
   }) =>
       AppSettings(
         username: username ?? this.username,
@@ -39,6 +59,9 @@ class AppSettings {
         hardcore: hardcore ?? this.hardcore,
         pollSeconds: pollSeconds ?? this.pollSeconds,
         companionDisplayId: companionDisplayId ?? this.companionDisplayId,
+        themeMode: themeMode ?? this.themeMode,
+        language: language ?? this.language,
+        showDeviceStats: showDeviceStats ?? this.showDeviceStats,
       );
 }
 
@@ -53,6 +76,9 @@ class SettingsStore {
   static const _kHardcore = 'hardcore';
   static const _kPoll = 'poll_seconds';
   static const _kDisplay = 'companion_display_id';
+  static const _kTheme = 'theme_mode';
+  static const _kLanguage = 'language';
+  static const _kDeviceStats = 'show_device_stats';
 
   /// Never ask RA more often than this.
   static const int minPollSeconds = 30;
@@ -67,7 +93,18 @@ class SettingsStore {
       hardcore: await _prefs.getBool(_kHardcore) ?? false,
       pollSeconds: poll < minPollSeconds ? minPollSeconds : poll,
       companionDisplayId: await _prefs.getInt(_kDisplay),
+      themeMode: _byName(ThemeMode.values, await _prefs.getString(_kTheme), ThemeMode.system),
+      language: _byName(AppLanguage.values, await _prefs.getString(_kLanguage), AppLanguage.system),
+      showDeviceStats: await _prefs.getBool(_kDeviceStats) ?? true,
     );
+  }
+
+  /// Stored by name so reordering the enums never changes saved values.
+  static T _byName<T extends Enum>(List<T> values, String? name, T fallback) {
+    for (final v in values) {
+      if (v.name == name) return v;
+    }
+    return fallback;
   }
 
   Future<void> save(AppSettings s) async {
@@ -75,6 +112,9 @@ class SettingsStore {
     await _prefs.setString(_kKey, s.apiKey.trim());
     await _prefs.setBool(_kHardcore, s.hardcore);
     await _prefs.setInt(_kPoll, s.pollSeconds);
+    await _prefs.setString(_kTheme, s.themeMode.name);
+    await _prefs.setString(_kLanguage, s.language.name);
+    await _prefs.setBool(_kDeviceStats, s.showDeviceStats);
     final display = s.companionDisplayId;
     if (display == null) {
       await _prefs.remove(_kDisplay);

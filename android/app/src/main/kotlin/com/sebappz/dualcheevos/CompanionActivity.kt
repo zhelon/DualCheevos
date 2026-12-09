@@ -26,6 +26,7 @@ class CompanionActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         DisplayChannel.register(this, flutterEngine)
+        DeviceStatsChannel.register(this, flutterEngine)
     }
 
     override fun onDestroy() {

@@ -26,7 +26,7 @@ class DisplayInfo {
   final int width;
   final int height;
 
-  String get label => '${isDefault ? 'Main' : 'Second'} screen · $width×$height';
+  String get size => '$width×$height';
 }
 
 /// Talks to DisplayChannel.kt on the Android side.
@@ -42,8 +42,10 @@ class DisplayService {
 
   Future<int?> currentDisplayId() => _channel.invokeMethod<int>('currentDisplayId');
 
-  Future<void> launchCompanion(int displayId) =>
-      _channel.invokeMethod<void>('launchCompanion', {'displayId': displayId});
+  /// Opens the companion on [displayId]. Returns the display Android actually
+  /// put it on (it can differ on some devices), or null if unknown.
+  Future<int?> launchCompanion(int displayId) =>
+      _channel.invokeMethod<int>('launchCompanion', {'displayId': displayId});
 
   Future<void> closeCompanion() => _channel.invokeMethod<void>('closeCompanion');
 

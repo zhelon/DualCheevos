@@ -7,12 +7,17 @@ import 'package:http/http.dart' as http;
 
 import 'links.dart';
 import 'models.dart';
+import 'translations.dart';
 
 class RaApiException implements Exception {
   const RaApiException(this.message, {this.statusCode});
 
+  /// Translation key (see `translations.dart`). Use [text] to show it.
   final String message;
   final int? statusCode;
+
+  /// The message, ready to translate when it is shown.
+  TrText get text => TrText(message, {if (statusCode != null) 'code': '$statusCode'});
 
   bool get isAuthError => statusCode == 401 || statusCode == 403;
 
@@ -24,17 +29,36 @@ class RaApiException implements Exception {
 ///
 /// Docs: https://api-docs.retroachievements.org
 /// Every user brings their own Web API key (retroachievements.org → Settings → Keys).
+///
+/// One instance per Flutter engine (registered in the GetX bindings). The
+/// credentials are passed on every call, because the user can change them at
+/// any time from the setup screen.
 class RaClient {
-  RaClient({required this.username, required this.apiKey, http.Client? httpClient})
-      : _http = httpClient ?? http.Client();
+  RaClient({http.Client? httpClient}) : _http = httpClient ?? http.Client();
 
   static const String _base = 'https://retroachievements.org/API/';
 
-  final String username;
-  final String apiKey;
   final http.Client _http;
 
-  Future<Map<String, dynamic>> _get(String endpoint, Map<String, String> params) async {
+  /// GET returning a JSON object.
+  Future<Map<String, dynamic>> _get(
+    String endpoint,
+    String apiKey,
+    Map<String, String> params,
+  ) async {
+    final body = await _getJson(endpoint, apiKey, params);
+    if (body is! Map<String, dynamic>) {
+      throw const RaApiException('error_response');
+    }
+    return body;
+  }
+
+  /// GET returning any JSON value (some endpoints return a list).
+  Future<Object?> _getJson(
+    String endpoint,
+    String apiKey,
+    Map<String, String> params,
+  ) async {
     final uri = Uri.parse('$_base$endpoint').replace(
       queryParameters: <String, String>{...params, 'y': apiKey},
     );
@@ -45,40 +69,60 @@ class RaClient {
           .get(uri, headers: const {'User-Agent': kUserAgent})
           .timeout(const Duration(seconds: 15));
     } on Exception {
-      throw const RaApiException('Could not reach RetroAchievements. Check your connection.');
+      throw const RaApiException('error_network');
     }
 
     if (res.statusCode == 401 || res.statusCode == 403) {
-      throw RaApiException('Invalid username or Web API key.', statusCode: res.statusCode);
+      throw RaApiException('error_auth', statusCode: res.statusCode);
     }
     if (res.statusCode == 429) {
-      throw RaApiException('Too many requests. Slowing down…', statusCode: res.statusCode);
+      throw RaApiException('error_rate_limit', statusCode: res.statusCode);
     }
     if (res.statusCode != 200) {
-      throw RaApiException('RetroAchievements returned HTTP ${res.statusCode}.',
-          statusCode: res.statusCode);
+      throw RaApiException('error_http', statusCode: res.statusCode);
     }
 
     final Object? body;
     try {
       body = jsonDecode(res.body);
     } on FormatException {
-      throw const RaApiException('Unexpected response from RetroAchievements.');
-    }
-    if (body is! Map<String, dynamic>) {
-      throw const RaApiException('Unexpected response from RetroAchievements.');
+      throw const RaApiException('error_response');
     }
     return body;
   }
 
-  /// Last game played + Rich Presence for the configured user.
-  Future<UserPresence> getPresence() async =>
-      UserPresence.fromJson(await _get('API_GetUserProfile.php', {'u': username}));
-
-  /// Game info plus which achievements the configured user has unlocked.
-  Future<GameProgress> getGameProgress(int gameId) async => GameProgress.fromJson(
-        await _get('API_GetGameInfoAndUserProgress.php', {'u': username, 'g': '$gameId'}),
+  /// Last game played, Rich Presence and when the emulator last pinged, for
+  /// [username]. The summary (not the profile) is the endpoint with that time;
+  /// g=0 and a=0 skip the recent games and achievements it can also return.
+  Future<UserPresence> getPresence({required String username, required String apiKey}) async =>
+      UserPresence.fromJson(
+        await _get('API_GetUserSummary.php', apiKey, {'u': username, 'g': '0', 'a': '0'}),
       );
+
+  /// Game info plus which achievements [username] has unlocked.
+  Future<GameProgress> getGameProgress(
+    int gameId, {
+    required String username,
+    required String apiKey,
+  }) async =>
+      GameProgress.fromJson(
+        await _get('API_GetGameInfoAndUserProgress.php', apiKey, {'u': username, 'g': '$gameId'}),
+      );
+
+  /// Games [username] has played, most recent first (at most [count], max 50).
+  Future<List<RecentGame>> getRecentlyPlayedGames({
+    required String username,
+    required String apiKey,
+    int count = 50,
+  }) async {
+    final body = await _getJson(
+      'API_GetUserRecentlyPlayedGames.php',
+      apiKey,
+      {'u': username, 'c': '$count'},
+    );
+    if (body is! List) throw const RaApiException('error_response');
+    return body.whereType<Map<String, dynamic>>().map(RecentGame.fromJson).toList();
+  }
 
   void close() => _http.close();
 }
