@@ -1,3 +1,5 @@
+![DualCheevos](docs/banner.png)
+
 # DualCheevos
 
 **Your RetroAchievements on the second screen while you play.**
