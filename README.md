@@ -16,6 +16,7 @@ DualCheevos is a free, open-source companion app for dual-screen Android handhel
 
 - 🎮 **Detects what you're playing.** It reads your current game and Rich Presence from RetroAchievements, so it works with any emulator that has RetroAchievements login (RetroArch, DuckStation, PPSSPP, Dolphin, PCSX2, melonDS forks and more).
 - 🏆 **Achievement list for the current game**, filtered by *To do*, *Unlocked* or *All*, with badges, descriptions and points.
+- 🧩 **Subsets.** Switch the current game to one of its subsets (for example a Shiny or Professional set). The app remembers your pick for that game.
 - ⚠️ **Marks missable, progression and win-condition achievements** so you don't skip something you can't come back for.
 - ✨ **Unlock banner** when you earn a new achievement.
 - 📊 **Progress bar** with unlocked achievements and points.

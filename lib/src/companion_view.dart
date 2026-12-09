@@ -159,6 +159,7 @@ class CompanionView extends GetView<CompanionController> {
             activity: c.playingNow
                 ? const _Activity.live()
                 : _Activity.lastSeen(c.presence.value?.lastSeen),
+            sets: demo ? const [] : c.achievementSets.toList(),
           ),
         ),
       ],
@@ -274,11 +275,15 @@ class _GameAchievements extends GetView<CompanionController> {
     required this.richPresence,
     required this.error,
     this.activity,
+    this.sets = const [],
   });
 
   final GameProgress game;
   final String richPresence;
   final TrText? error;
+
+  /// The game being played and its subsets; a picker shows when there are two or more.
+  final List<SystemGame> sets;
 
   /// Playing now or when last seen. Null for games opened from "My games".
   final _Activity? activity;
@@ -300,6 +305,8 @@ class _GameAchievements extends GetView<CompanionController> {
     return Column(
       children: [
         _GameHeader(game: game, richPresence: richPresence, hardcore: hardcore, activity: activity),
+        if (sets.length > 1)
+          _SetPicker(sets: sets, selectedId: game.id, onSelected: c.selectAchievementSet),
         if (err != null)
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
@@ -580,6 +587,59 @@ class _Stat extends StatelessWidget {
 }
 
 /// Softcore / hardcore tag. Hardcore is the ember colour: it's the stakes-on mode.
+/// Switches between a game's main set and its subsets (e.g. "Shiny").
+class _SetPicker extends StatelessWidget {
+  const _SetPicker({required this.sets, required this.selectedId, required this.onSelected});
+
+  final List<SystemGame> sets;
+  final int selectedId;
+  final ValueChanged<int> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = GameColors.of(context);
+    return Semantics(
+      container: true,
+      label: 'achievement_set'.tr,
+      child: SizedBox(
+        height: 40,
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+          itemCount: sets.length,
+          separatorBuilder: (_, _) => const SizedBox(width: 8),
+          itemBuilder: (context, i) {
+            final set = sets[i];
+            final selected = set.id == selectedId;
+            final color = selected ? colors.gold : colors.muted;
+            return Semantics(
+              button: true,
+              selected: selected,
+              child: InkWell(
+                onTap: selected ? null : () => onSelected(set.id),
+                borderRadius: BorderRadius.circular(kRadius),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: selected ? colors.gold.withValues(alpha: 0.12) : null,
+                    border: Border.all(color: selected ? colors.gold : colors.edge, width: 2),
+                    borderRadius: BorderRadius.circular(kRadius),
+                  ),
+                  child: Text(
+                    subsetName(set.title) ?? 'set_main'.tr,
+                    style: TextStyle(color: color, fontWeight: FontWeight.w600, fontSize: 13),
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
 class _ModeTag extends StatelessWidget {
   const _ModeTag({required this.hardcore});
 

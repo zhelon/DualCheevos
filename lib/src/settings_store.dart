@@ -107,6 +107,20 @@ class SettingsStore {
     return fallback;
   }
 
+  static String _setKey(int gameId) => 'achievement_set_$gameId';
+
+  /// The achievement set (a subset's game id) picked while playing [gameId],
+  /// or null for the game's own set.
+  Future<int?> loadAchievementSet(int gameId) => _prefs.getInt(_setKey(gameId));
+
+  Future<void> saveAchievementSet(int gameId, int? setId) async {
+    if (setId == null || setId == gameId) {
+      await _prefs.remove(_setKey(gameId));
+    } else {
+      await _prefs.setInt(_setKey(gameId), setId);
+    }
+  }
+
   Future<void> save(AppSettings s) async {
     await _prefs.setString(_kUser, s.username.trim());
     await _prefs.setString(_kKey, s.apiKey.trim());

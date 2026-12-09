@@ -92,6 +92,22 @@ class CompanionController extends GetxController with WidgetsBindingObserver {
   /// Showing sample data instead of RetroAchievements (see [startDemo]).
   final demo = false.obs;
 
+  /// The game being played and its subsets (base first). Empty or a single
+  /// entry when there is nothing to switch to.
+  final achievementSets = <SystemGame>[].obs;
+
+  /// Game RetroAchievements reports as being played (may differ from [game]
+  /// when the user picked a subset).
+  int? _reportedGameId;
+
+  /// Set picked for [_reportedGameId], or null for its own set.
+  int? _pickedSetId;
+
+  /// Systems' game lists, to find subsets without asking again.
+  final Map<int, List<SystemGame>> _systemGames = {};
+
+  bool _pollAgain = false;
+
   Timer? _timer;
   Timer? _bannerTimer;
   Timer? _appearanceTimer;
@@ -209,6 +225,29 @@ class CompanionController extends GetxController with WidgetsBindingObserver {
 
   void showCurrent() => page.value = CompanionPage.current;
 
+  /// Shows the achievements of [setId] (the game being played or one of its
+  /// subsets) and remembers the pick for that game.
+  Future<void> selectAchievementSet(int setId) async {
+    final reported = _reportedGameId;
+    if (reported == null || demo.value || setId == game.value?.id) return;
+    _pickedSetId = setId == reported ? null : setId;
+    await _store.saveAchievementSet(reported, _pickedSetId);
+    await poll();
+  }
+
+  /// Looks up the subsets of [g] on its system. Optional: on failure the
+  /// companion just keeps showing the one set.
+  Future<void> _findAchievementSets(GameProgress g, String apiKey) async {
+    if (g.consoleId <= 0) return;
+    try {
+      final games = _systemGames[g.consoleId] ??=
+          await _client.getSystemGames(g.consoleId, apiKey: apiKey);
+      if (!isClosed) achievementSets.assignAll(achievementSetsOf(g.title, games));
+    } on RaApiException {
+      // Try again when the game changes.
+    }
+  }
+
   void dismissBanner() {
     _bannerTimer?.cancel();
     banner.value = null;
@@ -221,6 +260,7 @@ class CompanionController extends GetxController with WidgetsBindingObserver {
     page.value = CompanionPage.current;
     demo.value = true;
     error.value = null;
+    achievementSets.clear();
     presence.value = UserPresence(
       user: settings.value.username,
       lastGameId: kDemoGameId,
@@ -248,6 +288,7 @@ class CompanionController extends GetxController with WidgetsBindingObserver {
     presence.value = null;
     game.value = null;
     _knownUnlocked = null;
+    _reportedGameId = null;
     await start();
   }
 
@@ -312,6 +353,8 @@ class CompanionController extends GetxController with WidgetsBindingObserver {
       presence.value = null;
       game.value = null;
       _knownUnlocked = null;
+      _reportedGameId = null;
+      achievementSets.clear();
       // Another account's games: forget them.
       recentGames.clear();
       browsedGame.value = null;
@@ -325,7 +368,12 @@ class CompanionController extends GetxController with WidgetsBindingObserver {
   }
 
   Future<void> poll() async {
-    if (_busy || isClosed || demo.value) return;
+    if (isClosed || demo.value) return;
+    if (_busy) {
+      // A set was picked mid-poll: load it right after.
+      _pollAgain = true;
+      return;
+    }
     _busy = true;
     try {
       await _reloadSettings();
@@ -336,7 +384,14 @@ class CompanionController extends GetxController with WidgetsBindingObserver {
       }
 
       final p = await _client.getPresence(username: s.username, apiKey: s.apiKey);
-      final gameId = p.lastGameId;
+      final reported = p.lastGameId;
+      final gameChanged = reported != _reportedGameId;
+      if (gameChanged) {
+        _reportedGameId = reported;
+        _pickedSetId = reported == null ? null : await _store.loadAchievementSet(reported);
+        achievementSets.clear();
+      }
+      final gameId = _pickedSetId ?? reported;
       GameProgress? current = game.value;
 
       if (gameId == null) {
@@ -344,6 +399,7 @@ class CompanionController extends GetxController with WidgetsBindingObserver {
         _knownUnlocked = null;
       } else {
         final fresh = await _client.getGameProgress(gameId, username: s.username, apiKey: s.apiKey);
+        if (gameChanged) await _findAchievementSets(fresh, s.apiKey);
         final unlockedNow = fresh.unlockedIds(hardcore: s.hardcore);
         final known = _knownUnlocked;
         if (current != null && current.id == fresh.id && known != null) {
@@ -367,6 +423,10 @@ class CompanionController extends GetxController with WidgetsBindingObserver {
       loaded.value = true;
     } finally {
       _busy = false;
+    }
+    if (_pollAgain) {
+      _pollAgain = false;
+      await poll();
     }
   }
 

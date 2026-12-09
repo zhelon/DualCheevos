@@ -191,6 +191,7 @@ class GameProgress {
     required this.consoleName,
     required this.imageIcon,
     required this.achievements,
+    this.consoleId = 0,
   });
 
   factory GameProgress.fromJson(Map<String, dynamic> json) {
@@ -216,6 +217,7 @@ class GameProgress {
       consoleName: _asString(json['ConsoleName']),
       imageIcon: _asString(json['ImageIcon']),
       achievements: achievements,
+      consoleId: _asInt(json['ConsoleID']),
     );
   }
 
@@ -224,6 +226,9 @@ class GameProgress {
   final String consoleName;
   final String imageIcon;
   final List<Achievement> achievements;
+
+  /// RetroAchievements system id (0 when unknown).
+  final int consoleId;
 
   String? get iconUrl => imageIcon.isEmpty
       ? null
@@ -244,4 +249,57 @@ class GameProgress {
       .where((a) => a.isUnlocked(hardcore: hardcore))
       .map((a) => a.id)
       .toSet();
+}
+
+/// One game of a system, from `API_GetGameList.php`.
+class SystemGame {
+  const SystemGame({required this.id, required this.title, this.numAchievements = 0});
+
+  /// The docs show both PascalCase and camelCase keys, so accept either.
+  factory SystemGame.fromJson(Map<String, dynamic> json) => SystemGame(
+    id: _asInt(json['ID'] ?? json['id']),
+    title: _asString(json['Title'] ?? json['title']),
+    numAchievements: _asInt(json['NumAchievements'] ?? json['numAchievements']),
+  );
+
+  final int id;
+  final String title;
+  final int numAchievements;
+}
+
+const String _subsetMarker = ' [Subset - ';
+
+/// Subsets are separate RetroAchievements games named
+/// "Base Title [Subset - Name]". Returns "Base Title" for a subset, or
+/// [title] itself for a base game.
+String subsetBaseTitle(String title) {
+  final i = title.indexOf(_subsetMarker);
+  return i < 0 ? title : title.substring(0, i);
+}
+
+/// "Name" for "Base Title [Subset - Name]", or null for a base game.
+String? subsetName(String title) {
+  final i = title.indexOf(_subsetMarker);
+  if (i < 0) return null;
+  var name = title.substring(i + _subsetMarker.length);
+  if (name.endsWith(']')) name = name.substring(0, name.length - 1);
+  name = name.trim();
+  return name.isEmpty ? null : name;
+}
+
+/// The base game and its subsets among [games]: the base first, then the
+/// subsets by name. Only sets with achievements count.
+List<SystemGame> achievementSetsOf(String title, Iterable<SystemGame> games) {
+  final base = subsetBaseTitle(title);
+  final prefix = '$base$_subsetMarker';
+  final sets = games
+      .where((g) => g.numAchievements > 0 && (g.title == base || g.title.startsWith(prefix)))
+      .toList()
+    ..sort((a, b) {
+      final an = subsetName(a.title), bn = subsetName(b.title);
+      if (an == null) return bn == null ? a.id.compareTo(b.id) : -1;
+      if (bn == null) return 1;
+      return an.toLowerCase().compareTo(bn.toLowerCase());
+    });
+  return sets;
 }

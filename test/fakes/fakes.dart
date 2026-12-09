@@ -25,6 +25,21 @@ class FakeSettingsStore implements SettingsStore {
     settings = s;
     saves++;
   }
+
+  /// Picked achievement sets by game id.
+  final achievementSets = <int, int>{};
+
+  @override
+  Future<int?> loadAchievementSet(int gameId) async => achievementSets[gameId];
+
+  @override
+  Future<void> saveAchievementSet(int gameId, int? setId) async {
+    if (setId == null || setId == gameId) {
+      achievementSets.remove(gameId);
+    } else {
+      achievementSets[gameId] = setId;
+    }
+  }
 }
 
 /// Scripted RetroAchievements API.
@@ -70,6 +85,16 @@ class FakeRaClient implements RaClient {
 
   /// Games by id for [getGameProgress]; falls back to [game].
   final gamesById = <int, GameProgress>{};
+
+  /// Game lists by system id for [getSystemGames].
+  final systemGames = <int, List<SystemGame>>{};
+
+  @override
+  Future<List<SystemGame>> getSystemGames(int consoleId, {required String apiKey}) async {
+    calls.add('system:$consoleId');
+    if (failure != null) throw failure!;
+    return systemGames[consoleId] ?? const [];
+  }
 
   @override
   void close() {}
@@ -146,12 +171,18 @@ Achievement achievement(int id, {bool unlocked = false, bool hardcore = false}) 
   );
 }
 
-GameProgress gameWith(List<Achievement> achievements, {int id = 1}) => GameProgress(
+GameProgress gameWith(
+  List<Achievement> achievements, {
+  int id = 1,
+  String title = 'Test Game',
+  int consoleId = 0,
+}) => GameProgress(
       id: id,
-      title: 'Test Game',
+      title: title,
       consoleName: 'Test Console',
       imageIcon: '',
       achievements: achievements,
+      consoleId: consoleId,
     );
 
 /// Update checks without GitHub or the package installer.

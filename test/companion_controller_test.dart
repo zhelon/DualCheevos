@@ -200,6 +200,62 @@ void main() {
     Get.delete<CompanionController>();
   });
 
+  group('Subsets', () {
+    const base = 'Pokemon Yellow Version';
+    const shiny = 'Pokemon Yellow Version [Subset - Shiny]';
+
+    setUp(() {
+      client.presence = const UserPresence(user: 'Player', lastGameId: 1, richPresence: '');
+      client.gamesById[1] = gameWith([achievement(1)], title: base, consoleId: 4);
+      client.gamesById[2] = gameWith([achievement(7)], id: 2, title: shiny, consoleId: 4);
+      client.systemGames[4] = const [
+        SystemGame(id: 2, title: shiny, numAchievements: 1),
+        SystemGame(id: 1, title: base, numAchievements: 1),
+        SystemGame(id: 3, title: 'Pokemon Red Version', numAchievements: 50),
+      ];
+    });
+
+    test('finds the subsets of the game being played, once', () async {
+      final c = await create();
+      expect(c.achievementSets.map((g) => g.id), [1, 2]);
+      await c.poll();
+      expect(client.calls.where((x) => x == 'system:4'), hasLength(1));
+      Get.delete<CompanionController>();
+    });
+
+    test('switching to a subset shows it and remembers it for that game', () async {
+      final c = await create();
+      await c.selectAchievementSet(2);
+      expect(c.game.value?.id, 2);
+      expect(c.banner.value, isNull, reason: 'switching sets is not an unlock');
+      expect(store.achievementSets, {1: 2});
+
+      await c.poll();
+      expect(c.game.value?.id, 2, reason: 'the pick sticks between polls');
+
+      await c.selectAchievementSet(1);
+      expect(c.game.value?.id, 1);
+      expect(store.achievementSets, isEmpty);
+      Get.delete<CompanionController>();
+    });
+
+    test('opens the picked subset next time the game is played', () async {
+      store.achievementSets[1] = 2;
+      final c = await create();
+      expect(c.game.value?.id, 2);
+      expect(c.achievementSets.map((g) => g.id), [1, 2]);
+      Get.delete<CompanionController>();
+    });
+
+    test('no picker when the game list cannot load', () async {
+      client.systemGames.clear();
+      final c = await create();
+      expect(c.achievementSets, isEmpty);
+      expect(c.game.value?.id, 1);
+      Get.delete<CompanionController>();
+    });
+  });
+
   test('onClose stops polling', () async {
     final c = await create();
     await Get.delete<CompanionController>();

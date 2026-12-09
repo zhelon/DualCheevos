@@ -464,6 +464,41 @@ void main() {
       await Get.delete<CompanionController>();
     });
 
+    testWidgets('switches to a subset of the game being played', (tester) async {
+      client.presence = UserPresence(
+        user: 'Player',
+        lastGameId: 1,
+        richPresence: '',
+        lastSeen: DateTime.now().toUtc(),
+      );
+      client.gamesById[1] =
+          gameWith([achievement(1)], title: 'Pokemon Yellow Version', consoleId: 4);
+      client.gamesById[2] = gameWith(
+        [achievement(7)],
+        id: 2,
+        title: 'Pokemon Yellow Version [Subset - Shiny]',
+        consoleId: 4,
+      );
+      client.systemGames[4] = const [
+        SystemGame(id: 1, title: 'Pokemon Yellow Version', numAchievements: 1),
+        SystemGame(id: 2, title: 'Pokemon Yellow Version [Subset - Shiny]', numAchievements: 1),
+      ];
+      await tester.pumpWidget(app());
+      await tester.pump();
+
+      expect(find.text('Main set'), findsOneWidget);
+      expect(find.text('Achievement 1'), findsOneWidget);
+
+      await tester.tap(find.text('Shiny'));
+      await tester.runAsync(pumpEventQueue);
+      await tester.pump();
+      expect(find.text('Pokemon Yellow Version [Subset - Shiny]'), findsOneWidget);
+      expect(find.text('Achievement 7'), findsOneWidget);
+      expect(store.achievementSets, {1: 2});
+
+      await Get.delete<CompanionController>();
+    });
+
     testWidgets('shows the last game, not "Now playing", when nothing runs', (tester) async {
       client.presence = UserPresence(
         user: 'Player',

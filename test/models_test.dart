@@ -173,4 +173,31 @@ void main() {
       expect(g.unlockedCount(hardcore: false), 0);
     });
   });
+
+  group('Subsets', () {
+    test('reads the base title and the subset name', () {
+      expect(subsetBaseTitle('Pokemon Yellow [Subset - Shiny]'), 'Pokemon Yellow');
+      expect(subsetBaseTitle('Pokemon Yellow'), 'Pokemon Yellow');
+      expect(subsetName('Pokemon Yellow [Subset - Shiny]'), 'Shiny');
+      expect(subsetName('Pokemon Yellow'), isNull);
+    });
+
+    test('lists the base set first, then its subsets by name', () {
+      const games = [
+        SystemGame(id: 3, title: 'Zelda [Subset - Speedrun]', numAchievements: 5),
+        SystemGame(id: 1, title: 'Zelda', numAchievements: 40),
+        SystemGame(id: 2, title: 'Zelda [Subset - Bonus]', numAchievements: 9),
+        SystemGame(id: 4, title: 'Zelda II', numAchievements: 30),
+        SystemGame(id: 5, title: 'Zelda [Subset - Empty]'),
+      ];
+      expect(achievementSetsOf('Zelda', games).map((g) => g.id), [1, 2, 3]);
+      expect(achievementSetsOf('Zelda [Subset - Bonus]', games).map((g) => g.id), [1, 2, 3]);
+    });
+
+    test('parses the system id of a game and system game lists', () {
+      expect(GameProgress.fromJson({'ID': 1, 'ConsoleID': '4'}).consoleId, 4);
+      final g = SystemGame.fromJson({'ID': 2, 'Title': 'Zelda', 'NumAchievements': 40});
+      expect((g.id, g.title, g.numAchievements), (2, 'Zelda', 40));
+    });
+  });
 }
