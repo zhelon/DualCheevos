@@ -22,6 +22,80 @@ void main() {
       expect(UserPresence.fromJson({}).lastGameId, isNull);
       expect(UserPresence.fromJson({'LastGameID': '42'}).lastGameId, 42);
     });
+
+    test('reads the last ping time as UTC', () {
+      final p = UserPresence.fromJson({'LastGameID': 1, 'RichPresenceMsgDate': '2026-12-09 14:05:04'});
+      expect(p.lastSeen, DateTime.utc(2026, 12, 9, 14, 5, 4));
+      expect(UserPresence.fromJson({'LastGameID': 1}).lastSeen, isNull);
+    });
+
+    group('isPlayingAt', () {
+      final seen = DateTime.utc(2026, 12, 9, 14, 0);
+      UserPresence p({DateTime? lastSeen, int? game = 1}) =>
+          UserPresence(user: 'P', lastGameId: game, richPresence: '', lastSeen: lastSeen);
+
+      test('playing while the last ping is recent', () {
+        expect(p(lastSeen: seen).isPlayingAt(seen.add(const Duration(minutes: 3))), isTrue);
+        expect(p(lastSeen: seen).isPlayingAt(seen.add(UserPresence.activeWindow)), isTrue);
+      });
+
+      test('not playing once pings stop', () {
+        expect(p(lastSeen: seen).isPlayingAt(seen.add(const Duration(minutes: 11))), isFalse);
+      });
+
+      test('compares in UTC whatever the local time zone', () {
+        final localNow = seen.add(const Duration(minutes: 2)).toLocal();
+        expect(p(lastSeen: seen).isPlayingAt(localNow), isTrue);
+      });
+
+      test('not playing without a ping time or a game', () {
+        expect(p().isPlayingAt(seen), isFalse);
+        expect(p(lastSeen: seen, game: null).isPlayingAt(seen), isFalse);
+      });
+    });
+  });
+
+  group('RecentGame', () {
+    test('parses PascalCase keys', () {
+      final g = RecentGame.fromJson({
+        'GameID': 3537,
+        'Title': 'God of War: Chains of Olympus',
+        'ConsoleName': 'PlayStation Portable',
+        'ImageIcon': '/Images/000001.png',
+        'LastPlayed': '2026-12-08 22:10:00',
+        'NumPossibleAchievements': 39,
+        'NumAchieved': 9,
+        'NumAchievedHardcore': '3',
+      });
+      expect(g.id, 3537);
+      expect(g.consoleName, 'PlayStation Portable');
+      expect(g.lastPlayed, DateTime.utc(2026, 12, 8, 22, 10));
+      expect(g.achieved(hardcore: false), 9);
+      expect(g.achieved(hardcore: true), 3);
+      expect(g.iconUrl, 'https://media.retroachievements.org/Images/000001.png');
+      expect(g.isMastered(hardcore: false), isFalse);
+    });
+
+    test('parses camelCase keys', () {
+      final g = RecentGame.fromJson({
+        'gameId': 19010,
+        'title': 'Some Game',
+        'consoleName': 'PlayStation 2',
+        'numPossibleAchievements': 10,
+        'numAchieved': 10,
+        'numAchievedHardcore': 0,
+      });
+      expect(g.id, 19010);
+      expect(g.title, 'Some Game');
+      expect(g.isMastered(hardcore: false), isTrue);
+      expect(g.isMastered(hardcore: true), isFalse);
+    });
+
+    test('a game without a set has no achievements', () {
+      final g = RecentGame.fromJson({'GameID': 1, 'NumPossibleAchievements': 0});
+      expect(g.hasAchievements, isFalse);
+      expect(g.isMastered(hardcore: false), isFalse);
+    });
   });
 
   group('GameProgress', () {

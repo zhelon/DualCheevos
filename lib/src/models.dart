@@ -10,6 +10,10 @@ library;
 
 const String kRaMediaBase = 'https://media.retroachievements.org';
 
+/// A user's avatar on RetroAchievements (public, no key needed).
+String raUserPicUrl(String username) =>
+    '$kRaMediaBase/UserPic/${Uri.encodeComponent(username)}.png';
+
 int _asInt(Object? v) => v is int ? v : int.tryParse('${v ?? ''}') ?? 0;
 
 String _asString(Object? v) => v == null ? '' : '$v';
@@ -21,12 +25,13 @@ DateTime? _asUtcDate(Object? v) {
   return DateTime.tryParse('${s.replaceFirst(' ', 'T')}Z');
 }
 
-/// What the user is doing right now, from `API_GetUserProfile.php`.
+/// What the user is doing, from `API_GetUserSummary.php`.
 class UserPresence {
   const UserPresence({
     required this.user,
     required this.lastGameId,
     required this.richPresence,
+    this.lastSeen,
   });
 
   factory UserPresence.fromJson(Map<String, dynamic> json) {
@@ -35,7 +40,20 @@ class UserPresence {
       user: _asString(json['User']),
       lastGameId: gameId > 0 ? gameId : null,
       richPresence: _asString(json['RichPresenceMsg']).trim(),
+      lastSeen: _asUtcDate(json['RichPresenceMsgDate']),
     );
+  }
+
+  /// RetroAchievements has no "playing now" flag. While a game runs, the
+  /// emulator pings RA every couple of minutes and each ping refreshes
+  /// [lastSeen]. A ping within this window counts as playing.
+  static const Duration activeWindow = Duration(minutes: 10);
+
+  /// True if the emulator pinged RA within [activeWindow] of [now].
+  bool isPlayingAt(DateTime now) {
+    final seen = lastSeen;
+    if (seen == null || lastGameId == null) return false;
+    return now.toUtc().difference(seen) <= activeWindow;
   }
 
   final String user;
@@ -45,6 +63,9 @@ class UserPresence {
 
   /// Rich Presence text sent by the emulator, e.g. "Lives: 3 | World 1-2".
   final String richPresence;
+
+  /// When the emulator last pinged RetroAchievements (UTC), if ever.
+  final DateTime? lastSeen;
 }
 
 /// Achievement categories that RA exposes in the `type` field.
@@ -107,6 +128,59 @@ class Achievement {
 
   String get badgeUrl => '$kRaMediaBase/Badge/$badgeName.png';
   String get lockedBadgeUrl => '$kRaMediaBase/Badge/${badgeName}_lock.png';
+}
+
+/// A game from the user's recently played list, from `API_GetUserRecentlyPlayedGames.php`.
+class RecentGame {
+  const RecentGame({
+    required this.id,
+    required this.title,
+    required this.consoleName,
+    required this.imageIcon,
+    required this.lastPlayed,
+    required this.numPossible,
+    required this.numAchieved,
+    required this.numAchievedHardcore,
+  });
+
+  /// The docs show both PascalCase and camelCase keys, so accept either.
+  factory RecentGame.fromJson(Map<String, dynamic> json) {
+    Object? v(String pascal) =>
+        json[pascal] ?? json[pascal[0].toLowerCase() + pascal.substring(1)];
+    return RecentGame(
+      id: _asInt(v('GameID') ?? json['gameId']),
+      title: _asString(v('Title')),
+      consoleName: _asString(v('ConsoleName')),
+      imageIcon: _asString(v('ImageIcon')),
+      lastPlayed: _asUtcDate(v('LastPlayed')),
+      numPossible: _asInt(v('NumPossibleAchievements')),
+      numAchieved: _asInt(v('NumAchieved')),
+      numAchievedHardcore: _asInt(v('NumAchievedHardcore')),
+    );
+  }
+
+  final int id;
+  final String title;
+  final String consoleName;
+  final String imageIcon;
+  final DateTime? lastPlayed;
+  final int numPossible;
+  final int numAchieved;
+  final int numAchievedHardcore;
+
+  String? get iconUrl => imageIcon.isEmpty
+      ? null
+      : imageIcon.startsWith('http')
+          ? imageIcon
+          : '$kRaMediaBase$imageIcon';
+
+  int achieved({required bool hardcore}) => hardcore ? numAchievedHardcore : numAchieved;
+
+  /// RetroAchievements has no achievement set for this game (or this version of it).
+  bool get hasAchievements => numPossible > 0;
+
+  bool isMastered({required bool hardcore}) =>
+      hasAchievements && achieved(hardcore: hardcore) >= numPossible;
 }
 
 /// A game and the user's progress in it, from `API_GetGameInfoAndUserProgress.php`.

@@ -6,10 +6,15 @@ package com.sebappz.dualcheevos
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 
-/** Setup screen: runs the default Dart entrypoint `main()`. */
+/**
+ * Setup screen: runs the default Dart entrypoint `main()`. It can also show the
+ * companion in-app (for people who want it on this screen), hence the stats channel.
+ */
 class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         DisplayChannel.register(this, flutterEngine)
+        DeviceStatsChannel.register(this, flutterEngine)
+        UpdateChannel.register(this, flutterEngine)
     }
 }
