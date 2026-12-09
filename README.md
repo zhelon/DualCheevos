@@ -8,7 +8,7 @@ DualCheevos is a free, open-source companion app for dual-screen Android handhel
 
 [![Support on Ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/sebappz)
 
-> ⚠️ **Early development (v0.1.0).** The first build is not on the Releases page yet. Feedback, bug reports and pull requests are very welcome.
+> ⚠️ **Early development.** [v0.1.0](https://github.com/zhelon/DualCheevos/releases/latest) is the first public build. Feedback, bug reports and pull requests are very welcome.
 
 ---
 
@@ -28,6 +28,16 @@ DualCheevos is a free, open-source companion app for dual-screen Android handhel
 - 🌐 **English and Spanish** (follows the device language, or pick one).
 - 🔒 **Private.** Your Web API key stays on your device and is only sent to `retroachievements.org`.
 
+## Screenshots
+
+| Second screen: last played | Second screen: my games |
+| --- | --- |
+| ![Last played game with its achievements](docs/screenshots/companion-last-played.png) | ![List of played games with progress](docs/screenshots/companion-my-games.png) |
+
+| Setup | Achievements on the main screen |
+| --- | --- |
+| <img src="docs/screenshots/setup.png" alt="Setup screen" width="360"> | <img src="docs/screenshots/achievements-main-screen.png" alt="Achievements with the device status bar" width="360"> |
+
 ## Devices
 
 | Device | Status |
@@ -42,7 +52,7 @@ Tested it on another device? Please open an issue or PR to update this table.
 
 ## How to use
 
-1. Install the APK (from [Releases](https://github.com/zhelon/DualCheevos/releases) once available, or build it yourself, see below).
+1. Install the APK (from [Releases](https://github.com/zhelon/DualCheevos/releases), or build it yourself, see below).
 2. Get your **Web API key**: log in at [retroachievements.org](https://retroachievements.org), go to **Settings → Keys** and copy the *Web API Key*.
 3. Open DualCheevos, enter your username and key, and tap **Sign in**.
 4. Choose the screen for the companion (on the AYN Thor, the second screen is the bottom one) and tap **Open companion**.
