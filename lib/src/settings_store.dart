@@ -148,6 +148,13 @@ class SettingsStore {
     }
   }
 
+  static const _kHeaderCollapsed = 'companion_header_collapsed';
+
+  /// The companion's game header is shrunk to one row, leaving room for the list.
+  Future<bool> loadHeaderCollapsed() async => await _prefs.getBool(_kHeaderCollapsed) ?? false;
+
+  Future<void> saveHeaderCollapsed(bool collapsed) => _prefs.setBool(_kHeaderCollapsed, collapsed);
+
   Future<void> save(AppSettings s) async {
     await _prefs.setString(_kUser, s.username.trim());
     await _prefs.setString(_kKey, s.apiKey.trim());

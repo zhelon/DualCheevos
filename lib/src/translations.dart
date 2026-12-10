@@ -176,6 +176,9 @@ class AppTranslations extends Translations {
     'no_game_text': 'Start a game in an emulator logged in to RetroAchievements '
         '(RetroArch, DuckStation, PPSSPP…). It will show up here.',
     'filter_locked': 'To do',
+    'filter_missable': 'Missable',
+    'header_collapse': 'Hide game details',
+    'header_expand': 'Show game details',
     'filter_unlocked': 'Unlocked',
     'filter_all': 'All',
     'no_achievements': 'This game has no achievements yet.',
@@ -324,6 +327,9 @@ class AppTranslations extends Translations {
     'no_game_text': 'Inicia un juego en un emulador con sesión en RetroAchievements '
         '(RetroArch, DuckStation, PPSSPP…). Aparecerá aquí.',
     'filter_locked': 'Pendientes',
+    'filter_missable': 'Perdibles',
+    'header_collapse': 'Ocultar detalles del juego',
+    'header_expand': 'Mostrar detalles del juego',
     'filter_unlocked': 'Desbloqueados',
     'filter_all': 'Todos',
     'no_achievements': 'Este juego aún no tiene logros.',

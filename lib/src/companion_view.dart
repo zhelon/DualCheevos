@@ -486,11 +486,12 @@ class _GameAchievements extends GetView<CompanionController> {
   Widget _build(BuildContext context) {
     final c = controller;
     final hardcore = c.settings.value.hardcore;
-    final filter = c.filter.value;
+    final filter = c.effectiveFilter(game);
     final visible = c.filtered(game);
     final err = error;
     final unlocked = game.unlockedCount(hardcore: hardcore);
     final total = game.achievements.length;
+    final missable = c.missableLeft(game);
     final colors = GameColors.of(context);
 
     return Column(
@@ -501,6 +502,8 @@ class _GameAchievements extends GetView<CompanionController> {
           hardcore: hardcore,
           live: live,
           notice: notice,
+          collapsed: c.headerCollapsed.value,
+          onToggle: c.toggleHeader,
         ),
         if (sets.length > 1)
           _SetPicker(sets: sets, selectedId: game.id, onSelected: c.selectAchievementSet),
@@ -520,6 +523,12 @@ class _GameAchievements extends GetView<CompanionController> {
                 label: 'filter_locked'.tr,
                 count: total - unlocked,
               ),
+              if (missable > 0)
+                GameTab(
+                  value: CompanionFilter.missable,
+                  label: 'filter_missable'.tr,
+                  count: missable,
+                ),
               GameTab(
                 value: CompanionFilter.unlocked,
                 label: 'filter_unlocked'.tr,
@@ -651,7 +660,8 @@ class _RecentGameTile extends StatelessWidget {
   }
 }
 
-/// Game icon, title, Rich Presence and the big progress meter.
+/// Game icon, title, Rich Presence and the big progress meter. Tapping it
+/// shrinks it to one row, so the list has room on short screens.
 class _GameHeader extends StatelessWidget {
   const _GameHeader({
     required this.game,
@@ -659,6 +669,8 @@ class _GameHeader extends StatelessWidget {
     required this.hardcore,
     this.live = false,
     this.notice,
+    this.collapsed = false,
+    this.onToggle,
   });
 
   final GameProgress game;
@@ -666,6 +678,8 @@ class _GameHeader extends StatelessWidget {
   final bool live;
   final Widget? notice;
   final bool hardcore;
+  final bool collapsed;
+  final VoidCallback? onToggle;
 
   @override
   Widget build(BuildContext context) {
@@ -678,24 +692,72 @@ class _GameHeader extends StatelessWidget {
     final ratio = total == 0 ? 0.0 : unlocked / total;
     final iconUrl = game.iconUrl;
 
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
-      child: Column(
+    final icon = BadgeFrame(
+      earned: total > 0 && unlocked == total,
+      size: collapsed ? 36 : 64,
+      child: iconUrl == null
+          ? Icon(Icons.sports_esports, color: colors.muted)
+          : Image.network(
+              iconUrl,
+              fit: BoxFit.cover,
+              errorBuilder: (_, _, _) => Icon(Icons.sports_esports, color: colors.muted),
+            ),
+    );
+    final tags = <Widget>[
+      _ModeTag(hardcore: hardcore),
+      if (live) ...[
+        const SizedBox(width: 6),
+        const _LiveTag(),
+      ],
+    ];
+    final chevron = Icon(
+      collapsed ? Icons.expand_more : Icons.expand_less,
+      size: 22,
+      color: colors.muted,
+    );
+
+    final Widget body;
+    if (collapsed) {
+      body = Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              BadgeFrame(
-                earned: total > 0 && unlocked == total,
-                size: 64,
-                child: iconUrl == null
-                    ? Icon(Icons.sports_esports, color: colors.muted)
-                    : Image.network(
-                        iconUrl,
-                        fit: BoxFit.cover,
-                        errorBuilder: (_, _, _) => Icon(Icons.sports_esports, color: colors.muted),
-                      ),
+              icon,
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      game.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+                    ),
+                    const SizedBox(height: 2),
+                    Row(children: tags),
+                  ],
+                ),
               ),
+              const SizedBox(width: 8),
+              _Stat(value: '$unlocked/$total', icon: Icons.emoji_events_outlined),
+              const SizedBox(width: 4),
+              chevron,
+            ],
+          ),
+          const SizedBox(height: 6),
+          SegmentedMeter(value: ratio, segments: 24, height: 5),
+        ],
+      );
+    } else {
+      body = Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              icon,
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
@@ -719,23 +781,19 @@ class _GameHeader extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(width: 8),
-                        _ModeTag(hardcore: hardcore),
-                        if (live) ...[
-                          const SizedBox(width: 6),
-                          const _LiveTag(),
-                        ],
+                        ...tags,
                       ],
                     ),
                   ],
                 ),
               ),
+              chevron,
             ],
           ),
           if (richPresence.isNotEmpty) ...[
             const SizedBox(height: 10),
             DialogBox(text: richPresence),
           ],
-          if (notice case final n?) ...[const SizedBox(height: 8), n],
           const SizedBox(height: 12),
           // The memorable bit: a big pixel percentage over an XP-style bar.
           Row(
@@ -754,7 +812,26 @@ class _GameHeader extends StatelessWidget {
           const SizedBox(height: 6),
           SegmentedMeter(value: ratio, segments: 24, height: 12),
         ],
-      ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Semantics(
+          button: true,
+          label: collapsed ? 'header_expand'.tr : 'header_collapse'.tr,
+          child: InkWell(
+            onTap: onToggle,
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(12, collapsed ? 6 : 10, 12, collapsed ? 6 : 8),
+              child: body,
+            ),
+          ),
+        ),
+        if (notice case final n?)
+          Padding(padding: const EdgeInsets.fromLTRB(12, 0, 12, 8), child: n),
+      ],
     );
   }
 }

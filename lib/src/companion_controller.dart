@@ -15,7 +15,7 @@ import 'ra_client.dart';
 import 'settings_store.dart';
 import 'translations.dart';
 
-enum CompanionFilter { locked, unlocked, all }
+enum CompanionFilter { locked, missable, unlocked, all }
 
 /// What the companion shows: the game being played, the list of played games,
 /// the game search, or one game picked from either list.
@@ -118,6 +118,10 @@ class CompanionController extends GetxController with WidgetsBindingObserver {
   final game = Rxn<GameProgress>();
   final error = Rxn<TrText>();
   final filter = CompanionFilter.locked.obs;
+
+  /// The game header is shrunk to one row (see [toggleHeader]).
+  final headerCollapsed = false.obs;
+  bool _headerLoaded = false;
   final banner = Rxn<Achievement>();
 
   final page = CompanionPage.current.obs;
@@ -166,15 +170,31 @@ class CompanionController extends GetxController with WidgetsBindingObserver {
   /// Achievements of the current game that pass the selected filter.
   List<Achievement> get visibleAchievements => filtered(game.value);
 
+  /// Missable achievements of [g] still locked.
+  int missableLeft(GameProgress g) {
+    final hardcore = settings.value.hardcore;
+    return g.achievements
+        .where((a) => a.type == AchievementType.missable && !a.isUnlocked(hardcore: hardcore))
+        .length;
+  }
+
+  /// The selected filter, or "To do" when it's "Missable" and [g] has none
+  /// left (the tab is hidden then).
+  CompanionFilter effectiveFilter(GameProgress g) =>
+      filter.value == CompanionFilter.missable && missableLeft(g) == 0
+          ? CompanionFilter.locked
+          : filter.value;
+
   /// Achievements of [g] that pass the selected filter.
   List<Achievement> filtered(GameProgress? g) {
     if (g == null) return const [];
     final hardcore = settings.value.hardcore;
-    final f = filter.value;
+    final f = effectiveFilter(g);
     return g.achievements.where((a) {
       final unlocked = a.isUnlocked(hardcore: hardcore);
       return switch (f) {
         CompanionFilter.locked => !unlocked,
+        CompanionFilter.missable => !unlocked && a.type == AchievementType.missable,
         CompanionFilter.unlocked => unlocked,
         CompanionFilter.all => true,
       };
@@ -220,6 +240,12 @@ class CompanionController extends GetxController with WidgetsBindingObserver {
   }
 
   void setFilter(CompanionFilter f) => filter.value = f;
+
+  /// Shrinks the game header to one row, or brings it back. Remembered.
+  Future<void> toggleHeader() async {
+    headerCollapsed.value = !headerCollapsed.value;
+    await _store.saveHeaderCollapsed(headerCollapsed.value);
+  }
 
   /// Shows the played games and loads them (again) from RetroAchievements.
   Future<void> openLibrary() async {
@@ -471,6 +497,12 @@ class CompanionController extends GetxController with WidgetsBindingObserver {
 
   Future<void> start() async {
     _timer?.cancel();
+    if (!_headerLoaded) {
+      _headerLoaded = true;
+      final collapsed = await _store.loadHeaderCollapsed();
+      if (isClosed) return;
+      headerCollapsed.value = collapsed;
+    }
     _statsTimer?.cancel();
     _statsTimer = Timer.periodic(deviceStatsInterval, (_) => readDeviceStats());
     await poll();
