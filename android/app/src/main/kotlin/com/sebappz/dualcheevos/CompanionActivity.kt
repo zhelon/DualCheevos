@@ -21,6 +21,7 @@ class CompanionActivity : FlutterActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         current = WeakReference(this)
+        DisplayChannel.notifyCompanionChanged()
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -33,6 +34,7 @@ class CompanionActivity : FlutterActivity() {
     override fun onDestroy() {
         if (current?.get() === this) current = null
         super.onDestroy()
+        DisplayChannel.notifyCompanionChanged()
     }
 
     companion object {

@@ -18,4 +18,9 @@ class MainActivity : FlutterActivity() {
         AppsChannel.register(this, flutterEngine)
         UpdateChannel.register(this, flutterEngine)
     }
+
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        DisplayChannel.unregisterHome()
+        super.cleanUpFlutterEngine(flutterEngine)
+    }
 }

@@ -23,6 +23,10 @@ import io.flutter.plugin.common.MethodChannel
  * - `launchCompanion` {displayId} -> opens (or moves) the companion on that display and
  *   returns the display it actually landed on (or null if it didn't start in time)
  * - `closeCompanion` -> finishes the companion, if open
+ * - `isCompanionOpen` -> whether the companion activity is running
+ *
+ * The setup screen also receives `companionChanged` {open} when the companion
+ * opens or closes, even if it was closed from the other display.
  *
  * Note: on the AYN Thor the TOP screen is the default display (id 0) and the
  * bottom screen is a secondary display. Other devices (e.g. AYANEO Pocket DS)
@@ -35,8 +39,13 @@ object DisplayChannel {
     /** How long to wait for the companion to start before reporting where it landed. */
     private const val LANDED_CHECK_MS = 1500L
 
+    /** The setup screen's channel, told when the companion opens or closes. */
+    private var homeChannel: MethodChannel? = null
+
     fun register(activity: Activity, engine: FlutterEngine) {
-        MethodChannel(engine.dartExecutor.binaryMessenger, CHANNEL).setMethodCallHandler { call, result ->
+        val channel = MethodChannel(engine.dartExecutor.binaryMessenger, CHANNEL)
+        if (activity !is CompanionActivity) homeChannel = channel
+        channel.setMethodCallHandler { call, result ->
             try {
                 when (call.method) {
                     "listDisplays" -> result.success(listDisplays(activity))
@@ -63,11 +72,29 @@ object DisplayChannel {
                         CompanionActivity.current?.get()?.finish()
                         result.success(null)
                     }
+                    "isCompanionOpen" -> result.success(isCompanionOpen())
                     else -> result.notImplemented()
                 }
             } catch (e: Exception) {
                 result.error("display_error", e.message, null)
             }
+        }
+    }
+
+    /** Forgets the setup screen's channel when its engine goes away. */
+    fun unregisterHome() {
+        homeChannel = null
+    }
+
+    private fun isCompanionOpen(): Boolean =
+        CompanionActivity.current?.get()?.isFinishing == false
+
+    /** Called by the companion when it starts or ends. */
+    fun notifyCompanionChanged() {
+        try {
+            homeChannel?.invokeMethod("companionChanged", mapOf("open" to isCompanionOpen()))
+        } catch (e: Exception) {
+            Log.w(TAG, "Could not tell the setup screen about the companion", e)
         }
     }
 

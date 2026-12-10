@@ -86,6 +86,39 @@ void main() {
       expect(find.widgetWithText(TextField, 'Username'), findsOneWidget);
     });
 
+    testWidgets('app bar play button opens the companion and stop closes it', (tester) async {
+      final displays = FakeDisplayService(
+        displays: const [
+          DisplayInfo(id: 0, name: 'Built-in', isDefault: true, width: 1920, height: 1080),
+          DisplayInfo(id: 2, name: 'Bottom', isDefault: false, width: 1080, height: 1240),
+        ],
+      );
+      await tester.pumpWidget(DualCheevosApp(
+        binding: _TestBinding(() {
+          Get.put(HomeController(
+            store: FakeSettingsStore(),
+            client: FakeRaClient(),
+            displays: displays,
+            appearance: FakeAppearanceService(),
+          ));
+        }),
+      ));
+      await tester.pumpAndSettle();
+      final inAppBar = find.descendant(of: find.byType(AppBar), matching: find.byIcon(Icons.play_arrow));
+      expect(inAppBar, findsOneWidget);
+
+      await tester.tap(inAppBar);
+      await tester.pumpAndSettle();
+      expect(displays.launched, [2]);
+      final stop = find.descendant(of: find.byType(AppBar), matching: find.byIcon(Icons.stop));
+      expect(stop, findsOneWidget);
+
+      await tester.tap(stop);
+      await tester.pumpAndSettle();
+      expect(displays.companionOpen, isFalse);
+      expect(inAppBar, findsOneWidget);
+    });
+
     testWidgets('shows a snackbar when the companion cannot open', (tester) async {
       // Tall enough to show the whole settings list without scrolling.
       tester.view.physicalSize = const Size(800, 2000);

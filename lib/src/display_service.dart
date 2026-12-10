@@ -49,6 +49,21 @@ class DisplayService {
 
   Future<void> closeCompanion() => _channel.invokeMethod<void>('closeCompanion');
 
+  /// Whether the companion is running (on any display).
+  Future<bool> isCompanionOpen() async =>
+      await _channel.invokeMethod<bool>('isCompanionOpen') ?? false;
+
+  /// Calls [onChanged] when the companion opens or closes, even when it is
+  /// closed from the other screen. Only for the setup screen.
+  void listenCompanion(void Function(bool open) onChanged) {
+    _channel.setMethodCallHandler((call) async {
+      if (call.method == 'companionChanged') {
+        final args = call.arguments;
+        onChanged(args is Map && args['open'] == true);
+      }
+    });
+  }
+
   /// Picks the screen for the companion: the saved one if it still exists,
   /// otherwise the first non-default display (the bottom screen on the AYN Thor),
   /// otherwise the main display.

@@ -2,7 +2,7 @@ name: dualcheevos
 description: "Unofficial RetroAchievements companion for the second screen of dual-screen Android handhelds."
 publish_to: 'none'
 
-version: 0.3.1+4
+version: 0.4.0+5
 
 environment:
   sdk: ^3.10.0

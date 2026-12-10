@@ -52,6 +52,28 @@ void main() {
     expect(c.canOpenCompanion, isTrue);
   });
 
+  test('the app bar button opens and closes the companion', () async {
+    final c = await create();
+    expect(c.companionOpen.value, isFalse);
+
+    await c.toggleCompanion();
+    expect(displays.launched, [2]);
+    expect(c.companionOpen.value, isTrue);
+
+    await c.toggleCompanion();
+    expect(displays.companionOpen, isFalse);
+    expect(c.companionOpen.value, isFalse);
+  });
+
+  test('knows when the companion is already open or closed elsewhere', () async {
+    displays.companionOpen = true;
+    final c = await create();
+    expect(c.companionOpen.value, isTrue);
+
+    displays.setCompanionOpen(false); // closed from the other screen
+    expect(c.companionOpen.value, isFalse);
+  });
+
   test('Sign in asks for missing credentials', () async {
     final c = await create();
     await c.saveAndCheck();
