@@ -42,6 +42,14 @@ DualCheevos is a free, open-source companion app for dual-screen Android handhel
 | --- | --- |
 | <img src="docs/screenshots/setup.png" alt="Setup screen" width="360"> | <img src="docs/screenshots/achievements-main-screen.png" alt="Achievements with the device status bar" width="360"> |
 
+| Collapsed header | Find a game |
+| --- | --- |
+| <img src="docs/screenshots/header-collapsed.png" alt="Game header collapsed to one row, leaving more room for the list" width="360"> | <img src="docs/screenshots/search-games.png" alt="Game search by system, with game icons" width="360"> |
+
+| Subsets | Pinned game |
+| --- | --- |
+| <img src="docs/screenshots/subsets.png" alt="Switching between a game's main set and its subsets" width="360"> | <img src="docs/screenshots/pinned-game.png" alt="A game pinned by hand as the current one" width="360"> |
+
 ## Devices
 
 | Device | Status |
