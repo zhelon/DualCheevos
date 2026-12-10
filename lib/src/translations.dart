@@ -78,6 +78,8 @@ class AppTranslations extends Translations {
     'display_main': 'Main screen · @size',
     'display_second': 'Second screen · @size',
     'open_companion': 'Open companion',
+    'close_companion': 'Close companion',
+    'companion_close_failed': 'Couldn\'t close the companion: @error',
     'companion': 'Companion',
     'companion_open_failed': 'Could not open the companion: @error',
     'companion_wrong_display':
@@ -232,6 +234,8 @@ class AppTranslations extends Translations {
     'display_main': 'Pantalla principal · @size',
     'display_second': 'Segunda pantalla · @size',
     'open_companion': 'Abrir compañero',
+    'close_companion': 'Cerrar compañero',
+    'companion_close_failed': 'No se pudo cerrar el compañero: @error',
     'companion': 'Compañero',
     'companion_open_failed': 'No se pudo abrir el compañero: @error',
     'companion_wrong_display':

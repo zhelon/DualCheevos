@@ -47,6 +47,9 @@ class HomeController extends GetxController {
   final status = Rxn<TrText>();
   final statusOk = false.obs;
 
+  /// The companion is running on some screen (see [toggleCompanion]).
+  final companionOpen = false.obs;
+
   /// True while looking for a new version on GitHub.
   final checkingUpdate = false.obs;
 
@@ -62,6 +65,9 @@ class HomeController extends GetxController {
   @override
   void onInit() {
     super.onInit();
+    _displays.listenCompanion((open) {
+      if (!isClosed) companionOpen.value = open;
+    });
     load();
   }
 
@@ -95,6 +101,36 @@ class HomeController extends GetxController {
     keyCtrl.text = s.apiKey;
     screens.assignAll(found);
     selectedDisplay.value = DisplayService.pickDefault(found, s.companionDisplayId)?.id;
+    await refreshCompanionOpen();
+  }
+
+  /// Asks Android whether the companion is running.
+  Future<void> refreshCompanionOpen() async {
+    try {
+      final open = await _displays.isCompanionOpen();
+      if (!isClosed) companionOpen.value = open;
+    } on PlatformException {
+      // Unknown: keep what we had.
+    } on MissingPluginException {
+      // Not on Android.
+    }
+  }
+
+  /// App bar button: closes the companion if it's open, opens it otherwise.
+  Future<void> toggleCompanion() async {
+    if (!companionOpen.value) return openCompanion();
+    try {
+      await _displays.closeCompanion();
+      if (!isClosed) companionOpen.value = false;
+    } on PlatformException catch (e) {
+      Get.snackbar(
+        'companion'.tr,
+        'companion_close_failed'.trParams({'error': e.message ?? e.code}),
+        snackPosition: SnackPosition.BOTTOM,
+      );
+    } on MissingPluginException {
+      companionOpen.value = false;
+    }
   }
 
   void toggleObscureKey() => obscureKey.toggle();
@@ -198,6 +234,7 @@ class HomeController extends GetxController {
     await _update(settings.value.copyWith(companionDisplayId: id));
     try {
       final actual = await _displays.launchCompanion(id);
+      if (!isClosed) companionOpen.value = true;
       // Some devices ignore the requested display. Say so instead of failing silently.
       if (actual != null && actual != id) {
         Get.snackbar(

@@ -162,11 +162,27 @@ class FakeDisplayService implements DisplayService {
   Future<int?> launchCompanion(int displayId) async {
     if (launchError != null) throw launchError!;
     launched.add(displayId);
+    setCompanionOpen(true);
     return landsOn ?? displayId;
   }
 
+  bool companionOpen = false;
+  void Function(bool open)? _onCompanion;
+
+  /// Simulates the companion opening or closing on its own (e.g. from the other screen).
+  void setCompanionOpen(bool open) {
+    companionOpen = open;
+    _onCompanion?.call(open);
+  }
+
   @override
-  Future<void> closeCompanion() async {}
+  Future<void> closeCompanion() async => setCompanionOpen(false);
+
+  @override
+  Future<bool> isCompanionOpen() async => companionOpen;
+
+  @override
+  void listenCompanion(void Function(bool open) onChanged) => _onCompanion = onChanged;
 }
 
 /// Returns whatever [stats] holds.

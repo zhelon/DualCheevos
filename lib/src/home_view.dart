@@ -40,6 +40,18 @@ class HomeView extends GetView<HomeController> {
               curve: Curves.easeOutCubic,
             ),
           ),
+          Obx(() {
+            final open = c.companionOpen.value;
+            final colors = GameColors.of(context);
+            return IconButton(
+              tooltip: open ? 'close_companion'.tr : 'open_companion'.tr,
+              icon: Icon(
+                open ? Icons.stop : Icons.play_arrow,
+                color: open ? colors.ember : colors.gold,
+              ),
+              onPressed: open || c.canOpenCompanion ? c.toggleCompanion : null,
+            );
+          }),
         ],
       ),
       // Not a ListView: every section must be built so the app bar can scroll to support.

@@ -67,7 +67,7 @@ Tested it on another device? Please open an issue or PR to update this table.
 1. Install the APK (from [Releases](https://github.com/zhelon/DualCheevos/releases), or build it yourself, see below).
 2. Get your **Web API key**: log in at [retroachievements.org](https://retroachievements.org), go to **Settings → Keys** and copy the *Web API Key*.
 3. Open DualCheevos, enter your username and key, and tap **Sign in**.
-4. Choose the screen for the companion (on the AYN Thor, the second screen is the bottom one) and tap **Open companion**.
+4. Choose the screen for the companion (on the AYN Thor, the second screen is the bottom one) and tap **Open companion**. The ▶ button in the top bar does the same, and turns into ■ to close the companion while it is open.
 5. Start a game in your emulator with RetroAchievements enabled. The companion updates by itself.
 
 > The companion checks RetroAchievements every 30 seconds by default (you can change it to 60 or 120). Achievement changes can take that long to show up.
