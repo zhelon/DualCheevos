@@ -19,7 +19,7 @@ DualCheevos is a free, open-source companion app for dual-screen Android handhel
 - 🔽 **Collapsible header.** Tap the game header to shrink it to one row and leave more of the screen for the list. The app remembers it.
 - 🧩 **Subsets.** Switch the current game to one of its subsets (for example a Shiny or Professional set). The app remembers your pick for that game.
 - 📌 **Pick the game yourself.** If your emulator doesn't report to RetroAchievements, find the game by system and title (or open it from *My games*) and pin it as the current one. If RetroAchievements later sees you playing something else, the app offers to switch.
-- 📡 **Tells you when the emulator isn't reporting.** With the optional *Usage access* permission, the app notices an open emulator (RetroArch, PPSSPP, DuckStation…) that RetroAchievements gets nothing from, and tells you to log it in.
+- 📡 **Tells you when the emulator isn't reporting.** With the optional *Usage access* permission, the app notices an open emulator (RetroArch, PPSSPP, DuckStation…) that RetroAchievements gets nothing from, and tells you to check that it's logged in and supports your version of the game.
 - ⚠️ **Marks missable, progression and win-condition achievements** so you don't skip something you can't come back for.
 - ✨ **Unlock banner** when you earn a new achievement.
 - 📊 **Progress bar** with unlocked achievements and points.

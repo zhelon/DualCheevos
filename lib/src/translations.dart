@@ -104,10 +104,13 @@ class AppTranslations extends Translations {
     'search_none': 'No games match.',
     'stale_hint':
         'Playing something else? The emulator must be logged in to '
-        'RetroAchievements, or pick the game yourself.',
+        'RetroAchievements and support your version of the game, or pick '
+        'the game yourself.',
     'stale_emulator':
         '@emulator is open, but RetroAchievements gets nothing from it. '
-        'Log in to RetroAchievements in @emulator, or pick the game yourself.',
+        'Check that you are logged in and that your version of the game is '
+        'supported (@emulator tells you when the game starts), or pick the '
+        'game yourself.',
     'allow_detection': 'Detect open emulator',
     'not_playing': 'Not playing right now.',
     'not_playing_since': 'Not playing right now. Last activity: @when.',
@@ -255,10 +258,12 @@ class AppTranslations extends Translations {
     'search_none': 'Ningún juego coincide.',
     'stale_hint':
         '¿Jugando otra cosa? El emulador debe tener sesión en '
-        'RetroAchievements, o elige el juego tú.',
+        'RetroAchievements y tu versión del juego debe estar soportada, o '
+        'elige el juego tú.',
     'stale_emulator':
         '@emulator está abierto, pero RetroAchievements no recibe nada de él. '
-        'Inicia sesión en RetroAchievements en @emulator, o elige el juego tú.',
+        'Revisa que tengas sesión iniciada y que tu versión del juego esté '
+        'soportada (@emulator lo avisa al iniciar el juego), o elige el juego tú.',
     'allow_detection': 'Detectar emulador abierto',
     'not_playing': 'No estás jugando ahora.',
     'not_playing_since': 'No estás jugando ahora. Última actividad: @when.',
