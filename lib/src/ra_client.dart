@@ -124,5 +124,25 @@ class RaClient {
     return body.whereType<Map<String, dynamic>>().map(RecentGame.fromJson).toList();
   }
 
+  /// Games with achievements on system [consoleId]. Used to search for a game
+  /// and to find a game's subsets, which RetroAchievements lists as separate games.
+  Future<List<SystemGame>> getSystemGames(int consoleId, {required String apiKey}) async {
+    final body = await _getJson('API_GetGameList.php', apiKey, {'i': '$consoleId', 'f': '1'});
+    if (body is! List) throw const RaApiException('error_response');
+    return body.whereType<Map<String, dynamic>>().map(SystemGame.fromJson).toList();
+  }
+
+  /// Game systems on RetroAchievements (active ones only).
+  Future<List<RaConsole>> getConsoles({required String apiKey}) async {
+    final body = await _getJson('API_GetConsoleIDs.php', apiKey, {'a': '1', 'g': '1'});
+    if (body is! List) throw const RaApiException('error_response');
+    return body
+        .whereType<Map<String, dynamic>>()
+        .map(RaConsole.fromJson)
+        .where((c) => c.id > 0 && c.name.isNotEmpty)
+        .toList()
+      ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+  }
+
   void close() => _http.close();
 }

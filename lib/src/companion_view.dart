@@ -90,6 +90,7 @@ class CompanionView extends GetView<CompanionController> {
           _PageTabs(
             page: page,
             playing: c.playingNow,
+            pinned: c.pinned.value != null,
             onNow: c.showCurrent,
             onLibrary: c.openLibrary,
           ),
@@ -97,6 +98,7 @@ class CompanionView extends GetView<CompanionController> {
           child: switch (page) {
             CompanionPage.current => _buildCurrent(context),
             CompanionPage.library => _buildLibrary(context),
+            CompanionPage.search => _buildSearch(context),
             CompanionPage.libraryGame => _buildBrowsed(context),
           },
         ),
@@ -109,6 +111,26 @@ class CompanionView extends GetView<CompanionController> {
     icon: const Icon(Icons.play_arrow),
     label: Text('demo_try'.tr),
   );
+
+  Widget _pickGame() => OutlinedButton.icon(
+    onPressed: controller.openSearch,
+    icon: const Icon(Icons.search),
+    label: Text('pick_game'.tr),
+  );
+
+  /// Under the game header: the pin, or why nothing is live and what to do.
+  Widget? _notice() {
+    final c = controller;
+    if (c.demo.value || c.playingNow) return null;
+    if (c.pinned.value != null) return _PinnedNotice(onUnpin: c.unpinGame);
+    return _StaleNotice(
+      lastSeen: c.presence.value?.lastSeen,
+      emulator: c.openEmulator.value,
+      canDetect: c.emulatorAccess.value,
+      onPick: c.openSearch,
+      onAllow: c.allowEmulatorDetection,
+    );
+  }
 
   /// The game being played right now (or the demo).
   Widget _buildCurrent(BuildContext context) {
@@ -129,9 +151,16 @@ class CompanionView extends GetView<CompanionController> {
         icon: Icons.sports_esports,
         title: 'no_game_title'.tr,
         text: 'no_game_text'.tr,
-        action: _tryDemo(),
+        action: Wrap(
+          alignment: WrapAlignment.center,
+          spacing: 8,
+          runSpacing: 8,
+          children: [_pickGame(), _tryDemo()],
+        ),
       );
     }
+
+    final detected = demo ? null : c.detectedGame.value;
 
     return Column(
       children: [
@@ -150,15 +179,21 @@ class CompanionView extends GetView<CompanionController> {
               ),
             ),
           ),
+        if (detected != null)
+          _DetectedStrip(
+            title: detected.title,
+            onSwitch: c.unpinGame,
+            onDismiss: c.dismissDetectedGame,
+          ),
         Expanded(
           child: _GameAchievements(
             game: game,
             // Stale Rich Presence would describe a session that is over.
             richPresence: c.playingNow ? c.presence.value?.richPresence ?? '' : '',
             error: demo ? null : error,
-            activity: c.playingNow
-                ? const _Activity.live()
-                : _Activity.lastSeen(c.presence.value?.lastSeen),
+            live: c.playingNow,
+            notice: _notice(),
+            sets: demo ? const [] : c.achievementSets.toList(),
           ),
         ),
       ],
@@ -173,34 +208,165 @@ class CompanionView extends GetView<CompanionController> {
     final error = c.libraryError.value;
     final hardcore = c.settings.value.hardcore;
 
-    if (games.isEmpty) {
-      if (loading) return const Center(child: CircularProgressIndicator());
-      if (error != null) {
-        return _Message(
-          icon: Icons.cloud_off,
-          title: 'load_failed'.tr,
-          text: error.text,
-          action: OutlinedButton(onPressed: c.refreshLibrary, child: Text('retry'.tr)),
-        );
-      }
-      return _Message(
+    final Widget body;
+    if (games.isNotEmpty) {
+      body = RefreshIndicator(
+        onRefresh: c.refreshLibrary,
+        child: ListView.builder(
+          itemCount: games.length,
+          itemBuilder: (context, i) => _RecentGameTile(
+            game: games[i],
+            hardcore: hardcore,
+            isCurrent: games[i].id == c.game.value?.id,
+            onTap: () => c.openGame(games[i].id),
+          ),
+        ),
+      );
+    } else if (loading) {
+      body = const Center(child: CircularProgressIndicator());
+    } else if (error != null) {
+      body = _Message(
+        icon: Icons.cloud_off,
+        title: 'load_failed'.tr,
+        text: error.text,
+        action: OutlinedButton(
+          onPressed: c.refreshLibrary,
+          child: Text('retry'.tr),
+        ),
+      );
+    } else {
+      body = _Message(
         icon: Icons.videogame_asset_off_outlined,
         title: 'library_empty_title'.tr,
         text: 'library_empty_text'.tr,
       );
     }
 
-    return RefreshIndicator(
-      onRefresh: c.refreshLibrary,
-      child: ListView.builder(
-        itemCount: games.length,
-        itemBuilder: (context, i) => _RecentGameTile(
-          game: games[i],
-          hardcore: hardcore,
-          isCurrent: games[i].id == c.game.value?.id,
-          onTap: () => c.openGame(games[i].id),
+    return Column(
+      children: [
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            onPressed: c.openSearch,
+            icon: const Icon(Icons.search, size: 18),
+            label: Text('search_game'.tr),
+          ),
         ),
-      ),
+        Expanded(child: body),
+      ],
+    );
+  }
+
+  /// Find any game by system and title, to open it or pin it.
+  Widget _buildSearch(BuildContext context) {
+    final c = controller;
+    final consoles = c.consoles.toList();
+    final consoleId = c.searchConsoleId.value;
+    final error = c.searchError.value;
+    final loading = c.searchLoading.value;
+    final results = c.searchResults;
+    final colors = GameColors.of(context);
+
+    final Widget body;
+    if (loading) {
+      body = const Center(child: CircularProgressIndicator());
+    } else if (error != null) {
+      body = _Message(
+        icon: Icons.cloud_off,
+        title: 'load_failed'.tr,
+        text: error.text,
+        action: OutlinedButton(
+          onPressed: consoleId == null || consoles.isEmpty
+              ? c.openSearch
+              : () => c.selectSearchConsole(consoleId),
+          child: Text('retry'.tr),
+        ),
+      );
+    } else if (consoleId == null) {
+      body = _Message(
+        icon: Icons.search,
+        title: 'search_game'.tr,
+        text: 'search_pick_system'.tr,
+      );
+    } else if (results.isEmpty) {
+      body = _Message(
+        icon: Icons.search_off,
+        title: 'search_none'.tr,
+        text: '',
+      );
+    } else {
+      body = ListView.separated(
+        itemCount: results.length,
+        separatorBuilder: (_, _) =>
+            Divider(height: 2, color: colors.edge.withValues(alpha: 0.6)),
+        itemBuilder: (context, i) {
+          final g = results[i];
+          return ListTile(
+            title: Text(g.title, maxLines: 2, overflow: TextOverflow.ellipsis),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.emoji_events_outlined,
+                  size: 16,
+                  color: colors.muted,
+                ),
+                const SizedBox(width: 4),
+                Text(
+                  '${g.numAchievements}',
+                  style: pixelStyle(null, size: 15, color: colors.muted),
+                ),
+              ],
+            ),
+            onTap: () => c.openGame(g.id),
+          );
+        },
+      );
+    }
+
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+          child: Row(
+            children: [
+              Expanded(
+                flex: 2,
+                child: DropdownButton<int>(
+                  isExpanded: true,
+                  value: consoles.any((x) => x.id == consoleId)
+                      ? consoleId
+                      : null,
+                  hint: Text('search_system'.tr),
+                  items: [
+                    for (final x in consoles)
+                      DropdownMenuItem(
+                        value: x.id,
+                        child: Text(
+                          x.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                  ],
+                  onChanged: (id) {
+                    if (id != null) c.selectSearchConsole(id);
+                  },
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                flex: 3,
+                child: _SearchField(
+                  initial: c.searchQuery.value,
+                  onChanged: c.setSearchQuery,
+                ),
+              ),
+            ],
+          ),
+        ),
+        Expanded(child: body),
+      ],
     );
   }
 
@@ -209,13 +375,23 @@ class CompanionView extends GetView<CompanionController> {
     final c = controller;
     final game = c.browsedGame.value;
     final error = c.browsedError.value;
-    final back = Align(
-      alignment: Alignment.centerLeft,
-      child: TextButton.icon(
-        onPressed: c.backToLibrary,
-        icon: const Icon(Icons.arrow_back, size: 18),
-        label: Text('tab_library'.tr),
-      ),
+    final fromSearch = c.browseOrigin == CompanionPage.search;
+    final pinnedHere = game != null && c.pinned.value?.gameId == game.id;
+    final back = Row(
+      children: [
+        TextButton.icon(
+          onPressed: c.backFromGame,
+          icon: const Icon(Icons.arrow_back, size: 18),
+          label: Text(fromSearch ? 'search_game'.tr : 'tab_library'.tr),
+        ),
+        const Spacer(),
+        if (game != null && !pinnedHere)
+          TextButton.icon(
+            onPressed: () => c.pinGame(game.id),
+            icon: const Icon(Icons.push_pin_outlined, size: 18),
+            label: Text('pin_game'.tr),
+          ),
+      ],
     );
 
     final Widget body;
@@ -240,12 +416,16 @@ class _PageTabs extends StatelessWidget {
   const _PageTabs({
     required this.page,
     required this.playing,
+    required this.pinned,
     required this.onNow,
     required this.onLibrary,
   });
 
   final CompanionPage page;
   final bool playing;
+
+  /// The current game was picked by hand.
+  final bool pinned;
   final VoidCallback onNow;
   final VoidCallback onLibrary;
 
@@ -255,8 +435,16 @@ class _PageTabs extends StatelessWidget {
       tabs: [
         GameTab(
           value: true,
-          label: playing ? 'tab_now'.tr : 'tab_last'.tr,
-          icon: playing ? Icons.sports_esports : Icons.history,
+          label: playing
+              ? 'tab_now'.tr
+              : pinned
+              ? 'tab_pinned'.tr
+              : 'tab_last'.tr,
+          icon: playing
+              ? Icons.sports_esports
+              : pinned
+              ? Icons.push_pin
+              : Icons.history,
         ),
         GameTab(value: false, label: 'tab_library'.tr, icon: Icons.collections_bookmark_outlined),
       ],
@@ -273,15 +461,23 @@ class _GameAchievements extends GetView<CompanionController> {
     required this.game,
     required this.richPresence,
     required this.error,
-    this.activity,
+    this.live = false,
+    this.notice,
+    this.sets = const [],
   });
 
   final GameProgress game;
   final String richPresence;
   final TrText? error;
 
-  /// Playing now or when last seen. Null for games opened from "My games".
-  final _Activity? activity;
+  /// The game being played and its subsets; a picker shows when there are two or more.
+  final List<SystemGame> sets;
+
+  /// The game is being played right now.
+  final bool live;
+
+  /// Shown under the header: the pin, or why nothing is live.
+  final Widget? notice;
 
   // Own Obx: the filter and hardcore mode are read here, in a separate build.
   @override
@@ -299,7 +495,15 @@ class _GameAchievements extends GetView<CompanionController> {
 
     return Column(
       children: [
-        _GameHeader(game: game, richPresence: richPresence, hardcore: hardcore, activity: activity),
+        _GameHeader(
+          game: game,
+          richPresence: richPresence,
+          hardcore: hardcore,
+          live: live,
+          notice: notice,
+        ),
+        if (sets.length > 1)
+          _SetPicker(sets: sets, selectedId: game.id, onSelected: c.selectAchievementSet),
         if (err != null)
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
@@ -453,12 +657,14 @@ class _GameHeader extends StatelessWidget {
     required this.game,
     required this.richPresence,
     required this.hardcore,
-    this.activity,
+    this.live = false,
+    this.notice,
   });
 
   final GameProgress game;
   final String richPresence;
-  final _Activity? activity;
+  final bool live;
+  final Widget? notice;
   final bool hardcore;
 
   @override
@@ -514,7 +720,7 @@ class _GameHeader extends StatelessWidget {
                         ),
                         const SizedBox(width: 8),
                         _ModeTag(hardcore: hardcore),
-                        if (activity?.live ?? false) ...[
+                        if (live) ...[
                           const SizedBox(width: 6),
                           const _LiveTag(),
                         ],
@@ -529,10 +735,7 @@ class _GameHeader extends StatelessWidget {
             const SizedBox(height: 10),
             DialogBox(text: richPresence),
           ],
-          if (activity case final a? when !a.live) ...[
-            const SizedBox(height: 8),
-            _NotPlaying(lastSeen: a.lastSeen),
-          ],
+          if (notice case final n?) ...[const SizedBox(height: 8), n],
           const SizedBox(height: 12),
           // The memorable bit: a big pixel percentage over an XP-style bar.
           Row(
@@ -575,6 +778,59 @@ class _Stat extends StatelessWidget {
           style: pixelStyle(null, size: 17, color: Theme.of(context).colorScheme.onSurface),
         ),
       ],
+    );
+  }
+}
+
+/// Switches between a game's main set and its subsets (e.g. "Shiny").
+class _SetPicker extends StatelessWidget {
+  const _SetPicker({required this.sets, required this.selectedId, required this.onSelected});
+
+  final List<SystemGame> sets;
+  final int selectedId;
+  final ValueChanged<int> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = GameColors.of(context);
+    return Semantics(
+      container: true,
+      label: 'achievement_set'.tr,
+      child: SizedBox(
+        height: 40,
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+          itemCount: sets.length,
+          separatorBuilder: (_, _) => const SizedBox(width: 8),
+          itemBuilder: (context, i) {
+            final set = sets[i];
+            final selected = set.id == selectedId;
+            final color = selected ? colors.gold : colors.muted;
+            return Semantics(
+              button: true,
+              selected: selected,
+              child: InkWell(
+                onTap: selected ? null : () => onSelected(set.id),
+                borderRadius: BorderRadius.circular(kRadius),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: selected ? colors.gold.withValues(alpha: 0.12) : null,
+                    border: Border.all(color: selected ? colors.gold : colors.edge, width: 2),
+                    borderRadius: BorderRadius.circular(kRadius),
+                  ),
+                  child: Text(
+                    subsetName(set.title) ?? 'set_main'.tr,
+                    style: TextStyle(color: color, fontWeight: FontWeight.w600, fontSize: 13),
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+      ),
     );
   }
 }
@@ -983,15 +1239,6 @@ class _CompanionInAppState extends State<CompanionInApp> {
   Widget build(BuildContext context) => const CompanionView(inApp: true);
 }
 
-/// Whether the current game is being played, or when it was last seen.
-class _Activity {
-  const _Activity.live() : live = true, lastSeen = null;
-  const _Activity.lastSeen(this.lastSeen) : live = false;
-
-  final bool live;
-  final DateTime? lastSeen;
-}
-
 /// "Live" tag next to the game title while the emulator is pinging RA.
 class _LiveTag extends StatelessWidget {
   const _LiveTag();
@@ -1043,4 +1290,165 @@ class _NotPlaying extends StatelessWidget {
     final today = t.year == now.year && t.month == now.month && t.day == now.day;
     return today ? time : '${l.formatShortDate(t)} $time';
   }
+}
+
+/// Nothing live: when RetroAchievements last saw activity, why it may see
+/// nothing, and a way to pick the game by hand.
+class _StaleNotice extends StatelessWidget {
+  const _StaleNotice({
+    required this.lastSeen,
+    required this.emulator,
+    required this.canDetect,
+    required this.onPick,
+    required this.onAllow,
+  });
+
+  final DateTime? lastSeen;
+
+  /// Name of an emulator on screen, if one was found.
+  final String? emulator;
+
+  /// Usage access is granted, so an open emulator would be found.
+  final bool canDetect;
+  final VoidCallback onPick;
+  final VoidCallback onAllow;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = GameColors.of(context);
+    final textTheme = Theme.of(context).textTheme;
+    final emulator = this.emulator;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _NotPlaying(lastSeen: lastSeen),
+        const SizedBox(height: 4),
+        Text(
+          emulator == null
+              ? 'stale_hint'.tr
+              : 'stale_emulator'.trParams({'emulator': emulator}),
+          style: textTheme.bodySmall?.copyWith(
+            color: emulator == null ? null : colors.ember,
+          ),
+        ),
+        Wrap(
+          spacing: 4,
+          children: [
+            TextButton.icon(
+              onPressed: onPick,
+              icon: const Icon(Icons.search, size: 18),
+              label: Text('pick_game'.tr),
+            ),
+            if (!canDetect)
+              TextButton.icon(
+                onPressed: onAllow,
+                icon: const Icon(Icons.radar, size: 18),
+                label: Text('allow_detection'.tr),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// The current game was pinned by hand.
+class _PinnedNotice extends StatelessWidget {
+  const _PinnedNotice({required this.onUnpin});
+
+  final VoidCallback onUnpin;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = GameColors.of(context);
+    return Row(
+      children: [
+        Icon(Icons.push_pin, size: 16, color: colors.gold),
+        const SizedBox(width: 6),
+        Expanded(
+          child: Text(
+            'pinned_text'.tr,
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        ),
+        TextButton(onPressed: onUnpin, child: Text('unpin'.tr)),
+      ],
+    );
+  }
+}
+
+/// While a game is pinned, RetroAchievements saw another one being played.
+class _DetectedStrip extends StatelessWidget {
+  const _DetectedStrip({
+    required this.title,
+    required this.onSwitch,
+    required this.onDismiss,
+  });
+
+  final String title;
+  final VoidCallback onSwitch;
+  final VoidCallback onDismiss;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Theme.of(context).colorScheme.secondaryContainer,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 4, 4, 4),
+        child: Row(
+          children: [
+            const Icon(Icons.sports_esports, size: 18),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'detected_text'.trParams({'title': title}),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            TextButton(
+              onPressed: onDismiss,
+              child: Text('detected_dismiss'.tr),
+            ),
+            TextButton(onPressed: onSwitch, child: Text('detected_switch'.tr)),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Search box that keeps its text when the page is rebuilt or reopened.
+class _SearchField extends StatefulWidget {
+  const _SearchField({required this.initial, required this.onChanged});
+
+  final String initial;
+  final ValueChanged<String> onChanged;
+
+  @override
+  State<_SearchField> createState() => _SearchFieldState();
+}
+
+class _SearchFieldState extends State<_SearchField> {
+  late final TextEditingController _text = TextEditingController(
+    text: widget.initial,
+  );
+
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => TextField(
+    controller: _text,
+    onChanged: widget.onChanged,
+    textInputAction: TextInputAction.search,
+    decoration: InputDecoration(
+      isDense: true,
+      prefixIcon: const Icon(Icons.search, size: 20),
+      hintText: 'search_hint'.tr,
+    ),
+  );
 }

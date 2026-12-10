@@ -7,6 +7,7 @@ import 'package:dualcheevos/src/appearance_service.dart';
 import 'package:dualcheevos/src/companion_controller.dart';
 import 'package:dualcheevos/src/device_stats_service.dart';
 import 'package:dualcheevos/src/display_service.dart';
+import 'package:dualcheevos/src/emulator_service.dart';
 import 'package:dualcheevos/src/home_controller.dart';
 import 'package:dualcheevos/src/models.dart';
 import 'package:dualcheevos/src/ra_client.dart';
@@ -277,6 +278,7 @@ void main() {
           Get.put<RaClient>(client);
           Get.put<AppearanceService>(FakeAppearanceService());
           Get.put<DeviceStatsService>(FakeDeviceStatsService());
+          Get.put<EmulatorService>(FakeEmulatorService());
           Get.put(HomeController(
             store: Get.find(),
             client: Get.find(),
@@ -344,6 +346,7 @@ void main() {
     late FakeSettingsStore store;
     late FakeRaClient client;
     late FakeDeviceStatsService stats;
+    late FakeEmulatorService emulators;
 
     Widget app() => CompanionApp(
           binding: _TestBinding(() {
@@ -352,6 +355,7 @@ void main() {
               client: client,
               appearance: FakeAppearanceService(),
               deviceStats: stats,
+              emulators: emulators,
             ));
           }),
         );
@@ -360,6 +364,7 @@ void main() {
       store = FakeSettingsStore(const AppSettings(username: 'Player', apiKey: 'key'));
       client = FakeRaClient();
       stats = FakeDeviceStatsService();
+      emulators = FakeEmulatorService();
     });
 
     testWidgets('shows the device status bar', (tester) async {
@@ -464,6 +469,41 @@ void main() {
       await Get.delete<CompanionController>();
     });
 
+    testWidgets('switches to a subset of the game being played', (tester) async {
+      client.presence = UserPresence(
+        user: 'Player',
+        lastGameId: 1,
+        richPresence: '',
+        lastSeen: DateTime.now().toUtc(),
+      );
+      client.gamesById[1] =
+          gameWith([achievement(1)], title: 'Pokemon Yellow Version', consoleId: 4);
+      client.gamesById[2] = gameWith(
+        [achievement(7)],
+        id: 2,
+        title: 'Pokemon Yellow Version [Subset - Shiny]',
+        consoleId: 4,
+      );
+      client.systemGames[4] = const [
+        SystemGame(id: 1, title: 'Pokemon Yellow Version', numAchievements: 1),
+        SystemGame(id: 2, title: 'Pokemon Yellow Version [Subset - Shiny]', numAchievements: 1),
+      ];
+      await tester.pumpWidget(app());
+      await tester.pump();
+
+      expect(find.text('Main set'), findsOneWidget);
+      expect(find.text('Achievement 1'), findsOneWidget);
+
+      await tester.tap(find.text('Shiny'));
+      await tester.runAsync(pumpEventQueue);
+      await tester.pump();
+      expect(find.text('Pokemon Yellow Version [Subset - Shiny]'), findsOneWidget);
+      expect(find.text('Achievement 7'), findsOneWidget);
+      expect(store.achievementSets, {1: 2});
+
+      await Get.delete<CompanionController>();
+    });
+
     testWidgets('shows the last game, not "Now playing", when nothing runs', (tester) async {
       client.presence = UserPresence(
         user: 'Player',
@@ -485,7 +525,92 @@ void main() {
       await Get.delete<CompanionController>();
     });
 
-    testWidgets('demo shows sample achievements and a sample unlock', (tester) async {
+    testWidgets('finds a game and pins it as the current one', (tester) async {
+      client.presence = UserPresence(
+        user: 'Player',
+        lastGameId: 1,
+        richPresence: '',
+        lastSeen: DateTime.now().toUtc().subtract(const Duration(days: 30)),
+      );
+      client.game = gameWith([achievement(1)]);
+      client.consoles = const [RaConsole(id: 41, name: 'PlayStation Portable')];
+      client.systemGames[41] = const [
+        SystemGame(
+          id: 5,
+          title: 'God of War: Chains of Olympus',
+          numAchievements: 39,
+        ),
+      ];
+      client.gamesById[5] = gameWith(
+        [achievement(50)],
+        id: 5,
+        title: 'God of War: Chains of Olympus',
+      );
+      await tester.pumpWidget(app());
+      await tester.pump();
+
+      expect(find.textContaining('Playing something else?'), findsOneWidget);
+      await tester.tap(find.text('Pick game'));
+      await tester.runAsync(pumpEventQueue);
+      await tester.pump();
+
+      await tester.tap(find.byType(DropdownButton<int>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('PlayStation Portable').last);
+      await tester.runAsync(pumpEventQueue);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'chains');
+      await tester.pump();
+      await tester.tap(find.text('God of War: Chains of Olympus'));
+      await tester.runAsync(pumpEventQueue);
+      await tester.pump();
+      expect(find.text('Achievement 50'), findsOneWidget);
+
+      await tester.tap(find.text('Pin as current game'));
+      await tester.runAsync(pumpEventQueue);
+      await tester.pump();
+      expect(find.text('Pinned'), findsOneWidget);
+      expect(find.textContaining('Picked by you.'), findsOneWidget);
+      expect(find.text('Achievement 50'), findsOneWidget);
+      expect(store.pinnedGame?.gameId, 5);
+
+      await tester.tap(find.text('Unpin'));
+      await tester.runAsync(pumpEventQueue);
+      await tester.pump();
+      expect(find.text('Last played'), findsOneWidget);
+      expect(find.text('Achievement 1'), findsOneWidget);
+      await Get.delete<CompanionController>();
+    });
+
+    testWidgets('names the open emulator when RetroAchievements sees nothing', (
+      tester,
+    ) async {
+      client.presence = UserPresence(
+        user: 'Player',
+        lastGameId: 1,
+        richPresence: '',
+        lastSeen: DateTime.now().toUtc().subtract(const Duration(days: 30)),
+      );
+      client.game = gameWith([achievement(1)]);
+      await tester.pumpWidget(app());
+      await tester.pump();
+      expect(find.text('Detect open emulator'), findsOneWidget);
+      await tester.tap(find.text('Detect open emulator'));
+      expect(emulators.settingsOpened, 1);
+
+      emulators
+        ..access = true
+        ..emulator = 'PPSSPP';
+      await tester.runAsync(() => Get.find<CompanionController>().poll());
+      await tester.pump();
+      expect(find.textContaining('PPSSPP is open'), findsOneWidget);
+      expect(find.text('Detect open emulator'), findsNothing);
+      await Get.delete<CompanionController>();
+    });
+
+    testWidgets('demo shows sample achievements and a sample unlock', (
+      tester,
+    ) async {
       store.settings = const AppSettings();
       await tester.pumpWidget(app());
       await tester.pump();

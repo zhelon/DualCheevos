@@ -4,6 +4,8 @@
 import 'package:flutter/material.dart' show ThemeMode;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'models.dart';
+
 /// UI language. [system] follows the device (Spanish if the device is in
 /// Spanish, English otherwise).
 enum AppLanguage { system, en, es }
@@ -105,6 +107,45 @@ class SettingsStore {
       if (v.name == name) return v;
     }
     return fallback;
+  }
+
+  static String _setKey(int gameId) => 'achievement_set_$gameId';
+
+  /// The achievement set (a subset's game id) picked while playing [gameId],
+  /// or null for the game's own set.
+  Future<int?> loadAchievementSet(int gameId) => _prefs.getInt(_setKey(gameId));
+
+  Future<void> saveAchievementSet(int gameId, int? setId) async {
+    if (setId == null || setId == gameId) {
+      await _prefs.remove(_setKey(gameId));
+    } else {
+      await _prefs.setInt(_setKey(gameId), setId);
+    }
+  }
+
+  static const _kPinnedGame = 'pinned_game_id';
+  static const _kPinnedAt = 'pinned_at_ms';
+
+  /// The game picked by hand as the current one, if any.
+  Future<PinnedGame?> loadPinnedGame() async {
+    final id = await _prefs.getInt(_kPinnedGame);
+    if (id == null || id <= 0) return null;
+    final at = await _prefs.getInt(_kPinnedAt) ?? 0;
+    return PinnedGame(
+      gameId: id,
+      pinnedAt: DateTime.fromMillisecondsSinceEpoch(at, isUtc: true),
+    );
+  }
+
+  /// Null unpins: the companion follows RetroAchievements again.
+  Future<void> savePinnedGame(PinnedGame? pin) async {
+    if (pin == null) {
+      await _prefs.remove(_kPinnedGame);
+      await _prefs.remove(_kPinnedAt);
+    } else {
+      await _prefs.setInt(_kPinnedGame, pin.gameId);
+      await _prefs.setInt(_kPinnedAt, pin.pinnedAt.millisecondsSinceEpoch);
+    }
   }
 
   Future<void> save(AppSettings s) async {

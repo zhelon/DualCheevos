@@ -7,6 +7,7 @@ import 'appearance_service.dart';
 import 'companion_controller.dart';
 import 'device_stats_service.dart';
 import 'display_service.dart';
+import 'emulator_service.dart';
 import 'home_controller.dart';
 import 'ra_client.dart';
 import 'settings_store.dart';
@@ -62,10 +63,14 @@ CompanionController putCompanionController() {
   if (!Get.isRegistered<DeviceStatsService>()) {
     Get.lazyPut<DeviceStatsService>(() => const DeviceStatsService());
   }
+  if (!Get.isRegistered<EmulatorService>()) {
+    Get.lazyPut<EmulatorService>(() => const EmulatorService());
+  }
   return Get.put(CompanionController(
     store: Get.find(),
     client: Get.find(),
     appearance: Get.find(),
     deviceStats: Get.find(),
+    emulators: Get.find(),
   ));
 }
