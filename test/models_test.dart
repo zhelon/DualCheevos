@@ -173,4 +173,61 @@ void main() {
       expect(g.unlockedCount(hardcore: false), 0);
     });
   });
+
+  test('search matches any case, skips subsets and sorts by title', () {
+    const games = [
+      SystemGame(id: 1, title: 'Pokemon Yellow Version', numAchievements: 1),
+      SystemGame(
+        id: 2,
+        title: 'Pokemon Yellow Version [Subset - Shiny]',
+        numAchievements: 1,
+      ),
+      SystemGame(id: 3, title: 'Pokemon Blue Version', numAchievements: 1),
+      SystemGame(id: 4, title: 'Tetris', numAchievements: 1),
+    ];
+    expect(searchGames(games, ' POKEMON ').map((g) => g.id), [3, 1]);
+    expect(searchGames(games, '').map((g) => g.id), [3, 1, 4]);
+    const accented = [
+      SystemGame(id: 9, title: 'Pokémon Yellow', numAchievements: 1),
+    ];
+    expect(searchGames(accented, 'pokemon').map((g) => g.id), [9]);
+    expect(searchGames(accented, 'Pokémon').map((g) => g.id), [9]);
+  });
+
+  test('parses systems and names known emulators', () {
+    final c = RaConsole.fromJson({'ID': 41, 'Name': 'PlayStation Portable'});
+    expect((c.id, c.name), (41, 'PlayStation Portable'));
+    expect(
+      emulatorAmong(['com.android.launcher', 'org.ppsspp.ppsspp']),
+      'PPSSPP',
+    );
+    expect(emulatorAmong(['com.android.launcher']), isNull);
+  });
+
+  group('Subsets', () {
+    test('reads the base title and the subset name', () {
+      expect(subsetBaseTitle('Pokemon Yellow [Subset - Shiny]'), 'Pokemon Yellow');
+      expect(subsetBaseTitle('Pokemon Yellow'), 'Pokemon Yellow');
+      expect(subsetName('Pokemon Yellow [Subset - Shiny]'), 'Shiny');
+      expect(subsetName('Pokemon Yellow'), isNull);
+    });
+
+    test('lists the base set first, then its subsets by name', () {
+      const games = [
+        SystemGame(id: 3, title: 'Zelda [Subset - Speedrun]', numAchievements: 5),
+        SystemGame(id: 1, title: 'Zelda', numAchievements: 40),
+        SystemGame(id: 2, title: 'Zelda [Subset - Bonus]', numAchievements: 9),
+        SystemGame(id: 4, title: 'Zelda II', numAchievements: 30),
+        SystemGame(id: 5, title: 'Zelda [Subset - Empty]'),
+      ];
+      expect(achievementSetsOf('Zelda', games).map((g) => g.id), [1, 2, 3]);
+      expect(achievementSetsOf('Zelda [Subset - Bonus]', games).map((g) => g.id), [1, 2, 3]);
+    });
+
+    test('parses the system id of a game and system game lists', () {
+      expect(GameProgress.fromJson({'ID': 1, 'ConsoleID': '4'}).consoleId, 4);
+      final g = SystemGame.fromJson({'ID': 2, 'Title': 'Zelda', 'NumAchievements': 40});
+      expect((g.id, g.title, g.numAchievements), (2, 'Zelda', 40));
+    });
+  });
 }

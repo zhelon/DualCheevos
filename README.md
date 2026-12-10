@@ -16,6 +16,9 @@ DualCheevos is a free, open-source companion app for dual-screen Android handhel
 
 - 🎮 **Detects what you're playing.** It reads your current game and Rich Presence from RetroAchievements, so it works with any emulator that has RetroAchievements login (RetroArch, DuckStation, PPSSPP, Dolphin, PCSX2, melonDS forks and more).
 - 🏆 **Achievement list for the current game**, filtered by *To do*, *Unlocked* or *All*, with badges, descriptions and points.
+- 🧩 **Subsets.** Switch the current game to one of its subsets (for example a Shiny or Professional set). The app remembers your pick for that game.
+- 📌 **Pick the game yourself.** If your emulator doesn't report to RetroAchievements, find the game by system and title (or open it from *My games*) and pin it as the current one. If RetroAchievements later sees you playing something else, the app offers to switch.
+- 📡 **Tells you when the emulator isn't reporting.** With the optional *Usage access* permission, the app notices an open emulator (RetroArch, PPSSPP, DuckStation…) that RetroAchievements gets nothing from, and tells you to log it in.
 - ⚠️ **Marks missable, progression and win-condition achievements** so you don't skip something you can't come back for.
 - ✨ **Unlock banner** when you earn a new achievement.
 - 📊 **Progress bar** with unlocked achievements and points.
@@ -78,6 +81,9 @@ Data comes from the [RetroAchievements Web API](https://api-docs.retroachievemen
 
 - `API_GetUserSummary.php` gives the last game played, Rich Presence and when the emulator last pinged RetroAchievements. RA has no "playing now" flag: a ping in the last 10 minutes counts as playing, otherwise the companion shows the last game played.
 - `API_GetGameInfoAndUserProgress.php` gives the achievements and your unlocks.
+- `API_GetConsoleIDs.php` and `API_GetGameList.php` give the systems and their games, for the game search and to find a game's subsets.
+
+Android doesn't let apps see which game an emulator is running. With *Usage access* (optional, granted in Android's settings) the app can only see which app is on screen, so it can say which emulator is open (`android/.../AppsChannel.kt`).
 
 > On the AYN Thor, Android treats the **top** screen as the main display and the bottom one as secondary. Other devices do the opposite, which is why the app lets you choose.
 

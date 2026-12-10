@@ -191,6 +191,7 @@ class GameProgress {
     required this.consoleName,
     required this.imageIcon,
     required this.achievements,
+    this.consoleId = 0,
   });
 
   factory GameProgress.fromJson(Map<String, dynamic> json) {
@@ -216,6 +217,7 @@ class GameProgress {
       consoleName: _asString(json['ConsoleName']),
       imageIcon: _asString(json['ImageIcon']),
       achievements: achievements,
+      consoleId: _asInt(json['ConsoleID']),
     );
   }
 
@@ -224,6 +226,9 @@ class GameProgress {
   final String consoleName;
   final String imageIcon;
   final List<Achievement> achievements;
+
+  /// RetroAchievements system id (0 when unknown).
+  final int consoleId;
 
   String? get iconUrl => imageIcon.isEmpty
       ? null
@@ -244,4 +249,151 @@ class GameProgress {
       .where((a) => a.isUnlocked(hardcore: hardcore))
       .map((a) => a.id)
       .toSet();
+}
+
+/// One game of a system, from `API_GetGameList.php`.
+class SystemGame {
+  const SystemGame({required this.id, required this.title, this.numAchievements = 0});
+
+  /// The docs show both PascalCase and camelCase keys, so accept either.
+  factory SystemGame.fromJson(Map<String, dynamic> json) => SystemGame(
+    id: _asInt(json['ID'] ?? json['id']),
+    title: _asString(json['Title'] ?? json['title']),
+    numAchievements: _asInt(json['NumAchievements'] ?? json['numAchievements']),
+  );
+
+  final int id;
+  final String title;
+  final int numAchievements;
+}
+
+const String _subsetMarker = ' [Subset - ';
+
+/// Subsets are separate RetroAchievements games named
+/// "Base Title [Subset - Name]". Returns "Base Title" for a subset, or
+/// [title] itself for a base game.
+String subsetBaseTitle(String title) {
+  final i = title.indexOf(_subsetMarker);
+  return i < 0 ? title : title.substring(0, i);
+}
+
+/// "Name" for "Base Title [Subset - Name]", or null for a base game.
+String? subsetName(String title) {
+  final i = title.indexOf(_subsetMarker);
+  if (i < 0) return null;
+  var name = title.substring(i + _subsetMarker.length);
+  if (name.endsWith(']')) name = name.substring(0, name.length - 1);
+  name = name.trim();
+  return name.isEmpty ? null : name;
+}
+
+/// The base game and its subsets among [games]: the base first, then the
+/// subsets by name. Only sets with achievements count.
+List<SystemGame> achievementSetsOf(String title, Iterable<SystemGame> games) {
+  final base = subsetBaseTitle(title);
+  final prefix = '$base$_subsetMarker';
+  final sets = games
+      .where((g) => g.numAchievements > 0 && (g.title == base || g.title.startsWith(prefix)))
+      .toList()
+    ..sort((a, b) {
+      final an = subsetName(a.title), bn = subsetName(b.title);
+      if (an == null) return bn == null ? a.id.compareTo(b.id) : -1;
+      if (bn == null) return 1;
+      return an.toLowerCase().compareTo(bn.toLowerCase());
+    });
+  return sets;
+}
+
+/// A RetroAchievements system, from `API_GetConsoleIDs.php`.
+class RaConsole {
+  const RaConsole({required this.id, required this.name});
+
+  factory RaConsole.fromJson(Map<String, dynamic> json) => RaConsole(
+    id: _asInt(json['ID'] ?? json['id']),
+    name: _asString(json['Name'] ?? json['name']),
+  );
+
+  final int id;
+  final String name;
+}
+
+const _accents = {
+  'á': 'a',
+  'à': 'a',
+  'â': 'a',
+  'ä': 'a',
+  'ã': 'a',
+  'å': 'a',
+  'é': 'e',
+  'è': 'e',
+  'ê': 'e',
+  'ë': 'e',
+  'í': 'i',
+  'ì': 'i',
+  'î': 'i',
+  'ï': 'i',
+  'ó': 'o',
+  'ò': 'o',
+  'ô': 'o',
+  'ö': 'o',
+  'õ': 'o',
+  'ø': 'o',
+  'ú': 'u',
+  'ù': 'u',
+  'û': 'u',
+  'ü': 'u',
+  'ñ': 'n',
+  'ç': 'c',
+  'ý': 'y',
+  'ÿ': 'y',
+};
+
+/// Lower case without accents, so "pokemon" finds "Pokémon".
+String _fold(String text) =>
+    text.toLowerCase().split('').map((c) => _accents[c] ?? c).join();
+
+/// Games of a system whose title contains [query] (any case or accents),
+/// without subsets (those are picked from the game itself), sorted by title.
+List<SystemGame> searchGames(Iterable<SystemGame> games, String query) {
+  final q = _fold(query.trim());
+  return games
+      .where(
+        (g) =>
+            subsetName(g.title) == null &&
+            (q.isEmpty || _fold(g.title).contains(q)),
+      )
+      .toList()
+    ..sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
+}
+
+/// A game the user picked by hand as the current one, and when.
+class PinnedGame {
+  const PinnedGame({required this.gameId, required this.pinnedAt});
+
+  final int gameId;
+
+  /// UTC. Activity RetroAchievements reports after this may be a new game.
+  final DateTime pinnedAt;
+}
+
+/// Android packages of emulators that can log in to RetroAchievements.
+const Map<String, String> kEmulatorPackages = {
+  'org.ppsspp.ppsspp': 'PPSSPP',
+  'org.ppsspp.ppssppgold': 'PPSSPP',
+  'com.retroarch': 'RetroArch',
+  'com.retroarch.aarch64': 'RetroArch',
+  'com.retroarch.ra32': 'RetroArch',
+  'com.github.stenzek.duckstation': 'DuckStation',
+  'org.dolphinemu.dolphinemu': 'Dolphin',
+  'com.flycast.emulator': 'Flycast',
+  'xyz.aethersx2.android': 'AetherSX2',
+};
+
+/// Name of the first known emulator among [packages], or null.
+String? emulatorAmong(Iterable<String> packages) {
+  for (final p in packages) {
+    final name = kEmulatorPackages[p];
+    if (name != null) return name;
+  }
+  return null;
 }

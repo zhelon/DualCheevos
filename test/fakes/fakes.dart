@@ -4,6 +4,7 @@
 import 'package:dualcheevos/src/appearance_service.dart';
 import 'package:dualcheevos/src/device_stats_service.dart';
 import 'package:dualcheevos/src/display_service.dart';
+import 'package:dualcheevos/src/emulator_service.dart';
 import 'package:dualcheevos/src/models.dart';
 import 'package:dualcheevos/src/ra_client.dart';
 import 'package:dualcheevos/src/settings_store.dart';
@@ -25,6 +26,29 @@ class FakeSettingsStore implements SettingsStore {
     settings = s;
     saves++;
   }
+
+  /// Picked achievement sets by game id.
+  final achievementSets = <int, int>{};
+
+  @override
+  Future<int?> loadAchievementSet(int gameId) async => achievementSets[gameId];
+
+  @override
+  Future<void> saveAchievementSet(int gameId, int? setId) async {
+    if (setId == null || setId == gameId) {
+      achievementSets.remove(gameId);
+    } else {
+      achievementSets[gameId] = setId;
+    }
+  }
+
+  PinnedGame? pinnedGame;
+
+  @override
+  Future<PinnedGame?> loadPinnedGame() async => pinnedGame;
+
+  @override
+  Future<void> savePinnedGame(PinnedGame? pin) async => pinnedGame = pin;
 }
 
 /// Scripted RetroAchievements API.
@@ -71,8 +95,43 @@ class FakeRaClient implements RaClient {
   /// Games by id for [getGameProgress]; falls back to [game].
   final gamesById = <int, GameProgress>{};
 
+  /// Game lists by system id for [getSystemGames].
+  final systemGames = <int, List<SystemGame>>{};
+
+  @override
+  Future<List<SystemGame>> getSystemGames(int consoleId, {required String apiKey}) async {
+    calls.add('system:$consoleId');
+    if (failure != null) throw failure!;
+    return systemGames[consoleId] ?? const [];
+  }
+
+  List<RaConsole> consoles = const [];
+
+  @override
+  Future<List<RaConsole>> getConsoles({required String apiKey}) async {
+    calls.add('consoles');
+    if (failure != null) throw failure!;
+    return consoles;
+  }
+
   @override
   void close() {}
+}
+
+/// Scripted usage access and open emulator.
+class FakeEmulatorService implements EmulatorService {
+  bool access = false;
+  String? emulator;
+  int settingsOpened = 0;
+
+  @override
+  Future<bool> hasAccess() async => access;
+
+  @override
+  Future<void> openAccessSettings() async => settingsOpened++;
+
+  @override
+  Future<String?> openEmulator() async => access ? emulator : null;
 }
 
 class FakeDisplayService implements DisplayService {
@@ -146,12 +205,18 @@ Achievement achievement(int id, {bool unlocked = false, bool hardcore = false}) 
   );
 }
 
-GameProgress gameWith(List<Achievement> achievements, {int id = 1}) => GameProgress(
+GameProgress gameWith(
+  List<Achievement> achievements, {
+  int id = 1,
+  String title = 'Test Game',
+  int consoleId = 0,
+}) => GameProgress(
       id: id,
-      title: 'Test Game',
+      title: title,
       consoleName: 'Test Console',
       imageIcon: '',
       achievements: achievements,
+      consoleId: consoleId,
     );
 
 /// Update checks without GitHub or the package installer.

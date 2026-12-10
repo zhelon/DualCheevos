@@ -15,6 +15,7 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
         DisplayChannel.register(this, flutterEngine)
         DeviceStatsChannel.register(this, flutterEngine)
+        AppsChannel.register(this, flutterEngine)
         UpdateChannel.register(this, flutterEngine)
     }
 }

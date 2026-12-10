@@ -86,6 +86,29 @@ class AppTranslations extends Translations {
     'signed_in': 'Signed in to RetroAchievements',
     'tab_last': 'Last played',
     'live': 'Live',
+    'set_main': 'Main set',
+    'achievement_set': 'Achievement set',
+    'tab_pinned': 'Pinned',
+    'pin_game': 'Pin as current game',
+    'pinned_text':
+        'Picked by you. RetroAchievements activity doesn\'t change it.',
+    'unpin': 'Unpin',
+    'detected_text': 'RetroAchievements sees you playing @title.',
+    'detected_switch': 'Switch',
+    'detected_dismiss': 'Keep',
+    'pick_game': 'Pick game',
+    'search_game': 'Find a game',
+    'search_system': 'System',
+    'search_hint': 'Game title',
+    'search_pick_system': 'Pick a system to see its games.',
+    'search_none': 'No games match.',
+    'stale_hint':
+        'Playing something else? The emulator must be logged in to '
+        'RetroAchievements, or pick the game yourself.',
+    'stale_emulator':
+        '@emulator is open, but RetroAchievements gets nothing from it. '
+        'Log in to RetroAchievements in @emulator, or pick the game yourself.',
+    'allow_detection': 'Detect open emulator',
     'not_playing': 'Not playing right now.',
     'not_playing_since': 'Not playing right now. Last activity: @when.',
     'view_here': 'View achievements on this screen',
@@ -211,6 +234,29 @@ class AppTranslations extends Translations {
     'signed_in': 'Sesión iniciada en RetroAchievements',
     'tab_last': 'Último juego',
     'live': 'En vivo',
+    'set_main': 'Set principal',
+    'achievement_set': 'Set de logros',
+    'tab_pinned': 'Fijado',
+    'pin_game': 'Fijar como juego actual',
+    'pinned_text':
+        'Elegido por ti. La actividad de RetroAchievements no lo cambia.',
+    'unpin': 'Soltar',
+    'detected_text': 'RetroAchievements te ve jugando @title.',
+    'detected_switch': 'Cambiar',
+    'detected_dismiss': 'Mantener',
+    'pick_game': 'Elegir juego',
+    'search_game': 'Buscar juego',
+    'search_system': 'Sistema',
+    'search_hint': 'Título del juego',
+    'search_pick_system': 'Elige un sistema para ver sus juegos.',
+    'search_none': 'Ningún juego coincide.',
+    'stale_hint':
+        '¿Jugando otra cosa? El emulador debe tener sesión en '
+        'RetroAchievements, o elige el juego tú.',
+    'stale_emulator':
+        '@emulator está abierto, pero RetroAchievements no recibe nada de él. '
+        'Inicia sesión en RetroAchievements en @emulator, o elige el juego tú.',
+    'allow_detection': 'Detectar emulador abierto',
     'not_playing': 'No estás jugando ahora.',
     'not_playing_since': 'No estás jugando ahora. Última actividad: @when.',
     'view_here': 'Ver logros en esta pantalla',
