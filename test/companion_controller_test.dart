@@ -69,6 +69,43 @@ void main() {
     Get.delete<CompanionController>();
   });
 
+  test('Missable shows only missables still locked', () async {
+    client.presence = const UserPresence(user: 'Player', lastGameId: 1, richPresence: '');
+    client.game = gameWith([
+      achievement(1, type: AchievementType.missable),
+      achievement(2, unlocked: true, type: AchievementType.missable),
+      achievement(3),
+    ]);
+    final c = await create();
+    final g = c.game.value!;
+    expect(c.missableLeft(g), 1);
+
+    c.setFilter(CompanionFilter.missable);
+    expect(c.visibleAchievements.map((a) => a.id), [1]);
+
+    // Once none are left the tab is gone: fall back to "To do".
+    client.game = gameWith([
+      achievement(1, unlocked: true, type: AchievementType.missable),
+      achievement(3),
+    ]);
+    await c.poll();
+    expect(c.missableLeft(c.game.value!), 0);
+    expect(c.effectiveFilter(c.game.value!), CompanionFilter.locked);
+    expect(c.visibleAchievements.map((a) => a.id), [3]);
+    Get.delete<CompanionController>();
+  });
+
+  test('remembers the collapsed header', () async {
+    store.headerCollapsed = true;
+    final c = await create();
+    expect(c.headerCollapsed.value, isTrue);
+
+    await c.toggleHeader();
+    expect(c.headerCollapsed.value, isFalse);
+    expect(store.headerCollapsed, isFalse);
+    Get.delete<CompanionController>();
+  });
+
   test('shows a banner for a new unlock, not on first load', () async {
     client.presence = const UserPresence(user: 'Player', lastGameId: 1, richPresence: '');
     client.game = gameWith([achievement(1), achievement(2)]);

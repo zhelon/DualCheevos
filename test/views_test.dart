@@ -469,6 +469,60 @@ void main() {
       await Get.delete<CompanionController>();
     });
 
+    testWidgets('collapses the header and filters missables', (tester) async {
+      client.presence = UserPresence(
+        user: 'Player',
+        lastGameId: 1,
+        richPresence: 'World 1-1',
+        lastSeen: DateTime.now().toUtc(),
+      );
+      client.game = gameWith([
+        achievement(1, type: AchievementType.missable),
+        achievement(2),
+      ]);
+      await tester.pumpWidget(app());
+      await tester.pump();
+
+      expect(find.text('World 1-1'), findsOneWidget);
+      expect(find.text('50%'), findsNothing);
+      expect(find.text('0%'), findsOneWidget);
+
+      await tester.tap(find.byIcon(Icons.expand_less));
+      await tester.pump();
+      expect(find.text('World 1-1'), findsNothing);
+      expect(find.text('0%'), findsNothing);
+      expect(find.text('Test Game'), findsOneWidget);
+      expect(store.headerCollapsed, isTrue);
+
+      await tester.tap(find.text('Missable').first);
+      await tester.pump();
+      expect(find.text('Achievement 1'), findsOneWidget);
+      expect(find.text('Achievement 2'), findsNothing);
+
+      await tester.tap(find.byIcon(Icons.expand_more));
+      await tester.pump();
+      expect(find.text('World 1-1'), findsOneWidget);
+
+      await Get.delete<CompanionController>();
+    });
+
+    testWidgets('hides the Missable tab when the game has none', (tester) async {
+      client.presence = UserPresence(
+        user: 'Player',
+        lastGameId: 1,
+        richPresence: '',
+        lastSeen: DateTime.now().toUtc(),
+      );
+      client.game = gameWith([
+        achievement(1),
+        achievement(2, unlocked: true, type: AchievementType.missable),
+      ]);
+      await tester.pumpWidget(app());
+      await tester.pump();
+      expect(find.text('Missable'), findsNothing);
+      await Get.delete<CompanionController>();
+    });
+
     testWidgets('switches to a subset of the game being played', (tester) async {
       client.presence = UserPresence(
         user: 'Player',

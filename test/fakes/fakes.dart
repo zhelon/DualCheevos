@@ -49,6 +49,14 @@ class FakeSettingsStore implements SettingsStore {
 
   @override
   Future<void> savePinnedGame(PinnedGame? pin) async => pinnedGame = pin;
+
+  bool headerCollapsed = false;
+
+  @override
+  Future<bool> loadHeaderCollapsed() async => headerCollapsed;
+
+  @override
+  Future<void> saveHeaderCollapsed(bool collapsed) async => headerCollapsed = collapsed;
 }
 
 /// Scripted RetroAchievements API.
@@ -190,7 +198,12 @@ class FakeAppearanceService implements AppearanceService {
   Future<void> apply(AppSettings s) async => applied.add(s);
 }
 
-Achievement achievement(int id, {bool unlocked = false, bool hardcore = false}) {
+Achievement achievement(
+  int id, {
+  bool unlocked = false,
+  bool hardcore = false,
+  AchievementType type = AchievementType.normal,
+}) {
   final date = DateTime.utc(2026, 1, 1);
   return Achievement(
     id: id,
@@ -199,7 +212,7 @@ Achievement achievement(int id, {bool unlocked = false, bool hardcore = false}) 
     points: 5,
     badgeName: '0000$id',
     displayOrder: id,
-    type: AchievementType.normal,
+    type: type,
     earnedAt: unlocked ? date : null,
     earnedHardcoreAt: unlocked && hardcore ? date : null,
   );
