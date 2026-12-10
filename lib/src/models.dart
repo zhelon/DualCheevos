@@ -253,18 +253,31 @@ class GameProgress {
 
 /// One game of a system, from `API_GetGameList.php`.
 class SystemGame {
-  const SystemGame({required this.id, required this.title, this.numAchievements = 0});
+  const SystemGame({
+    required this.id,
+    required this.title,
+    this.numAchievements = 0,
+    this.imageIcon = '',
+  });
 
   /// The docs show both PascalCase and camelCase keys, so accept either.
   factory SystemGame.fromJson(Map<String, dynamic> json) => SystemGame(
     id: _asInt(json['ID'] ?? json['id']),
     title: _asString(json['Title'] ?? json['title']),
     numAchievements: _asInt(json['NumAchievements'] ?? json['numAchievements']),
+    imageIcon: _asString(json['ImageIcon'] ?? json['imageIcon']),
   );
 
   final int id;
   final String title;
   final int numAchievements;
+  final String imageIcon;
+
+  String? get iconUrl => imageIcon.isEmpty
+      ? null
+      : imageIcon.startsWith('http')
+          ? imageIcon
+          : '$kRaMediaBase$imageIcon';
 }
 
 const String _subsetMarker = ' [Subset - ';
