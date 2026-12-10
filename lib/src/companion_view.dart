@@ -301,7 +301,20 @@ class CompanionView extends GetView<CompanionController> {
             Divider(height: 2, color: colors.edge.withValues(alpha: 0.6)),
         itemBuilder: (context, i) {
           final g = results[i];
+          final iconUrl = g.iconUrl;
           return ListTile(
+            leading: BadgeFrame(
+              earned: false,
+              size: 44,
+              child: iconUrl == null
+                  ? Icon(Icons.sports_esports, color: colors.muted)
+                  : Image.network(
+                      iconUrl,
+                      fit: BoxFit.cover,
+                      cacheWidth: 132,
+                      errorBuilder: (_, _, _) => Icon(Icons.sports_esports, color: colors.muted),
+                    ),
+            ),
             title: Text(g.title, maxLines: 2, overflow: TextOverflow.ellipsis),
             trailing: Row(
               mainAxisSize: MainAxisSize.min,

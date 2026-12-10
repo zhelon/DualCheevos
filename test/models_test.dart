@@ -228,6 +228,9 @@ void main() {
       expect(GameProgress.fromJson({'ID': 1, 'ConsoleID': '4'}).consoleId, 4);
       final g = SystemGame.fromJson({'ID': 2, 'Title': 'Zelda', 'NumAchievements': 40});
       expect((g.id, g.title, g.numAchievements), (2, 'Zelda', 40));
+      expect(g.iconUrl, isNull);
+      final withIcon = SystemGame.fromJson({'ID': 3, 'Title': 'Mario', 'ImageIcon': '/Images/000001.png'});
+      expect(withIcon.iconUrl, 'https://media.retroachievements.org/Images/000001.png');
     });
   });
 }
